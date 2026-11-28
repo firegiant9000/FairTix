@@ -15,6 +15,11 @@ services:
   backend:
     container_name: fairtix-e2e-backend
     environment:
+      # Admit from the waiting room every 2 s instead of every 30 s, so the queue spec
+      # doesn't spend most of its time waiting. The admission lock must stay below the
+      # interval (checked at startup), so it is shortened with it.
+      QUEUE_ADMISSION_INTERVAL_MS: "2000"
+      QUEUE_ADMISSION_LOCK_AT_LEAST_FOR: "PT1S"
       # Never send real mail or charge a card from a test run, whatever .env says.
       MAIL_HOST: mailhog
       MAIL_PORT: "1025"

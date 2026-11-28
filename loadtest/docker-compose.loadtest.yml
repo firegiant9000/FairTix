@@ -22,6 +22,9 @@ services:
       # Admit every 2 s instead of every 30 s, so the run measures the
       # checkout path rather than mostly waiting. Batch size stays at 50.
       QUEUE_ADMISSION_INTERVAL_MS: "2000"
+      # The admission lock (ShedLock, PT28S by default) must stay below the interval,
+      # or the backend refuses to start.
+      QUEUE_ADMISSION_LOCK_AT_LEAST_FOR: "PT1S"
       # Never send real mail or charge a card from a load run, whatever .env says.
       MAIL_HOST: mailhog
       MAIL_PORT: "1025"

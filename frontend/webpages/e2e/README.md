@@ -1,10 +1,13 @@
 # Browser E2E (Playwright)
 
-One spec, [`checkout.spec.js`](checkout.spec.js), drives the real app in Chromium:
-log in as the demo user → open "Bayou Pelicans vs Harbor Foxes" (not queued) →
-hold one seat → confirm → pay with the dev payment simulation → "Order
-Confirmed!" → the ticket is on My Tickets. It runs against the Compose backend
-and the CRA dev server, with no mocks.
+Three specs drive the real app in Chromium against the Compose backend and the
+CRA dev server, with no mocks. Shared steps are in [`steps.js`](steps.js).
+
+| Spec | User | Flow |
+|---|---|---|
+| [`checkout.spec.js`](checkout.spec.js) | A | "Bayou Pelicans vs Harbor Foxes" (not queued) → hold one seat → confirm → pay → "Order Confirmed!" → that seat is on My Tickets |
+| [`payment-failure.spec.js`](payment-failure.spec.js) | A | same event → declined card (4000…) shows an error and no order → Try Again with 4242… → order and ticket |
+| [`queue.spec.js`](queue.spec.js) | B | "Nova Lane - Arena Tour Finale" (queued) → seats locked → Join Queue → admitted over SSE → hold → pay → ticket |
 
 CI runs it in the `e2e` job of [`.github/workflows/ci.yml`](../../../.github/workflows/ci.yml).
 Specs live here, outside `src/`, so `npm test` (Jest) never picks them up.
@@ -28,7 +31,7 @@ curl -s http://localhost:8080/actuator/health    # wait for {"status":"UP"}
 # 3. Demo users (verified) and demo events.
 PG_CONTAINER=fairtix-e2e-postgres bash scripts/demo-seed.sh
 
-# 4. Run the spec. Playwright starts `npm start` on :3000 itself, or reuses one
+# 4. Run the specs. Playwright starts `npm start` on :3000 itself, or reuses one
 #    already running there (outside CI).
 cd frontend/webpages
 npm ci
@@ -40,12 +43,19 @@ cd ../..
 $E2E down -v
 ```
 
-Each run buys one seat. The demo event allows 6 tickets per user, so after a
-few runs on the same stack, reset it from the repo root:
-`PG_CONTAINER=fairtix-e2e-postgres bash scripts/demo-seed.sh reset`.
-The seed puts the event 7 days after the database was created, and the events
-list shows only upcoming events, so a stack older than that needs `$E2E down -v`
-and a fresh `up`; `reset` does not move the date.
+A full run buys two Bayou seats as user A and one Nova Lane seat as user B. CI
+always starts from an empty database. On a reused local stack:
+
+- **Bayou** allows 6 tickets per user. After a few runs, reset it from the repo root:
+  `PG_CONTAINER=fairtix-e2e-postgres bash scripts/demo-seed.sh reset`.
+- **The queue spec runs once per stack.** After it, user B's queue entry is
+  COMPLETED (the page offers My Holds, not Join Queue), Nova Lane allows only 2
+  tickets per user, and `reset` touches neither. Run the others alone with
+  `npx playwright test checkout payment-failure`, or start a fresh stack.
+- **Dates.** The seed puts Bayou 7 days and Nova Lane 45 days after the database
+  was created, and the events list shows only upcoming events, so an old stack needs
+  `$E2E down -v` and a fresh `up`; `reset` does not move the dates.
+- **Fresh stack:** `$E2E down -v`, then steps 2 and 3 again.
 
 On failure, `npx playwright show-report` opens the report; traces and
 screenshots are in `test-results/`.
@@ -62,3 +72,7 @@ screenshots are in `test-results/`.
 - **`http://localhost:3000` exactly.** The backend's CORS and Origin checks allow it;
   `127.0.0.1:3000` is refused.
 - **Verified demo users.** Checkout requires a verified email; `demo-seed.sh` sets it.
+- **Fast admission.** The overlay admits from the waiting room every 2 s (default
+  30 s) and shortens the admission job's lock to match. Admission reaches the
+  browser only over the SSE stream (`WaitingRoom.js` has no polling fallback), so
+  the queue spec also checks that the stream works through the dev proxy.
