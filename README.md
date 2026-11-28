@@ -246,7 +246,7 @@ The CI workflow
 to, and pushes to, `main` and `develop`: `./mvnw clean verify` with a Redis
 service container, the frontend suite with coverage, the Playwright specs
 against the Compose stack, OWASP Dependency-Check, and a Trivy image scan. On 2026-11-27 that was 898 surefire, 296 failsafe
-and 202 frontend tests, with no failures.
+and 212 frontend tests, with no failures.
 
 ## Security notes
 
