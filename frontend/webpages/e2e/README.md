@@ -6,7 +6,7 @@ CRA dev server, with no mocks. Shared steps are in [`steps.js`](steps.js).
 | Spec | User | Flow |
 |---|---|---|
 | [`checkout.spec.js`](checkout.spec.js) | A | "Bayou Pelicans vs Harbor Foxes" (not queued) → hold one seat → confirm → pay → "Order Confirmed!" → that seat is on My Tickets |
-| [`payment-failure.spec.js`](payment-failure.spec.js) | A | same event → declined card (4000…) shows an error and no order → Try Again with 4242… → order and ticket |
+| [`payment-failure.spec.js`](payment-failure.spec.js) | A | same event → declined card (4000…) shows the decline; no completed order or ticket → Try Again with 4242… → order and ticket |
 | [`queue.spec.js`](queue.spec.js) | B | "Nova Lane - Arena Tour Finale" (queued) → seats locked → Join Queue → admitted over SSE → hold → pay → ticket |
 
 CI runs it in the `e2e` job of [`.github/workflows/ci.yml`](../../../.github/workflows/ci.yml).
@@ -73,6 +73,8 @@ screenshots are in `test-results/`.
   `127.0.0.1:3000` is refused.
 - **Verified demo users.** Checkout requires a verified email; `demo-seed.sh` sets it.
 - **Fast admission.** The overlay admits from the waiting room every 2 s (default
-  30 s) and shortens the admission job's lock to match. Admission reaches the
-  browser only over the SSE stream (`WaitingRoom.js` has no polling fallback), so
-  the queue spec also checks that the stream works through the dev proxy.
+  30 s) and shortens the admission job's lock to match.
+- **Admission over SSE only.** The event page also polls `/queue/status` every
+  10 s, which would admit it without the stream. The queue spec blocks that poll
+  while it waits, so it passes only if the SSE stream delivers the admission
+  through the dev proxy.

@@ -26,6 +26,10 @@ module.exports = defineConfig({
     reuseExistingServer: !process.env.CI,
     env: {
       BROWSER: 'none',
+      // The dev proxy targets localhost:8080, and Node tries ::1 first. Anything else
+      // bound to [::1]:8080 (WSL's wslrelay on Windows, for one) then swallows the API
+      // calls and the app hangs at "Logging in...". Compose publishes on IPv4 too.
+      NODE_OPTIONS: '--dns-result-order=ipv4first',
       // An empty key selects the simulated payment form, whatever a local .env says.
       REACT_APP_STRIPE_PUBLISHABLE_KEY: '',
     },

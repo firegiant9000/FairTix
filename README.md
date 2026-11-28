@@ -238,9 +238,9 @@ confirm, and the webhook ledger.
 Three Playwright specs ([frontend/webpages/e2e/](frontend/webpages/e2e/README.md))
 drive Chromium through the real app on the Compose stack, as demo users: hold
 a seat on a non-queued event and pay through the dev payment simulation; a
-declined card that shows an error, issues no order, and succeeds on retry; and
-a queued event, where seats unlock only after admission arrives over the SSE
-stream. Each ends with the order and the ticket on My Tickets.
+declined card that completes no order and succeeds on retry; and a queued
+event, where seats unlock only after admission arrives over the SSE stream
+(the page's status poll is blocked, so the stream must deliver it). Each ends with the order and the ticket on My Tickets.
 The CI workflow
 ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on pull requests
 to, and pushes to, `main` and `develop`: `./mvnw clean verify` with a Redis

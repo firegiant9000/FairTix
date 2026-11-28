@@ -16,11 +16,14 @@ test('join the queue, get admitted, then buy a seat', async ({ page }) => {
     await expect(page.locator('tr.seat-row-selectable')).toHaveCount(0);
   });
 
-  await test.step('join and wait for admission', async () => {
-    await page.getByRole('button', { name: 'Join Queue' }).click();
-    // Admission arrives as an SSE "admitted" event; the WaitingRoom has no polling
-    // fallback, so this also checks the stream works through the dev proxy.
+  await test.step('join and get admitted over SSE', async () => {
+    // EventDetail also polls /queue/status every 10 s, which would admit the page without
+    // the stream. Block that poll from before the join (an aborted request leaves the
+    // queue state as it is), so only the SSE stream (/queue/stream, through the dev
+    // proxy) can deliver the admission.
+    await page.route('**/queue/status', (route) => route.abort());    await page.getByRole('button', { name: 'Join Queue' }).click();
     await expect(page.getByText(/You're admitted!/)).toBeVisible({ timeout: 30_000 });
+    await page.unroute('**/queue/status');
   });
 
   await s.holdOneSeatAndCheckout(page);
