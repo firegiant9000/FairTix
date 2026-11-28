@@ -14,9 +14,10 @@ Specs live here, outside `src/`, so `npm test` (Jest) never picks them up.
 From the repo root, with Docker running:
 
 ```bash
-# 1. A .env for the stack. The overlay forces MailHog, Stripe off and reCAPTCHA
-#    off whatever it says, but it still needs POSTGRES_* and a JWT_SECRET.
-cp .env.example .env    # then set JWT_SECRET (64+ characters)
+# 1. A .env for the stack, only if there is none. An existing one is fine: the
+#    overlay forces MailHog, Stripe off and reCAPTCHA off whatever it says. It
+#    needs POSTGRES_* and a JWT_SECRET.
+[ -f .env ] || cp .env.example .env    # then set JWT_SECRET (64+ characters)
 
 # 2. Stop the dev stack first: this one uses the same host ports (8080, 5432, …).
 #    Then start a separate stack: own project name, containers and database volume.
@@ -25,7 +26,7 @@ $E2E up --build -d
 curl -s http://localhost:8080/actuator/health    # wait for {"status":"UP"}
 
 # 3. Demo users (verified) and demo events.
-PG_CONTAINER=fairtix-e2e-postgres ./scripts/demo-seed.sh
+PG_CONTAINER=fairtix-e2e-postgres bash scripts/demo-seed.sh
 
 # 4. Run the spec. Playwright starts `npm start` on :3000 itself, or reuses one
 #    already running there (outside CI).
@@ -41,7 +42,10 @@ $E2E down -v
 
 Each run buys one seat. The demo event allows 6 tickets per user, so after a
 few runs on the same stack, reset it from the repo root:
-`PG_CONTAINER=fairtix-e2e-postgres ./scripts/demo-seed.sh reset`.
+`PG_CONTAINER=fairtix-e2e-postgres bash scripts/demo-seed.sh reset`.
+The seed puts the event 7 days after the database was created, and the events
+list shows only upcoming events, so a stack older than that needs `$E2E down -v`
+and a fresh `up`; `reset` does not move the date.
 
 On failure, `npx playwright show-report` opens the report; traces and
 screenshots are in `test-results/`.
