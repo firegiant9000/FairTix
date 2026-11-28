@@ -290,14 +290,28 @@ and 202 frontend tests, with no failures.
 - **Not in production.** Beyond the spring 2026 course demo, no deployment,
   no real traffic, no production hardening beyond the above, and no
   penetration test.
-- **Single instance only.** The waiting room's SSE registry is a per-JVM map
-  (`QueueSseService`), and the `@Scheduled` jobs
-  (`grep -rn "@Scheduled(" backend/src/main/java` lists them) run on every
-  replica with no leader lock.
-- **Multi-instance behaviour is mostly untested.** The test suites run one
-  application instance with the scheduled jobs off. The advisory locks are
-  exercised from a second raw database connection (`TransactionLockIT`), not
-  from a second instance.
+- **Multi-instance: built for it, tested with two instances in one JVM, never
+  deployed that way.** Every `@Scheduled` job takes a ShedLock row (table
+  `shedlock`, V58), so no job runs on two instances at once. Queue admission,
+  the fraud sweep, token cleanup and the daily jobs hold their lock for most of
+  an interval, so a second instance does not run them more often (admission
+  stays within about 7% of one instance's rate); the hold and expiry sweeps may
+  run more often, which is safe. Waiting-room SSE updates go through a Redis topic, so a
+  browser connected to any instance hears about an admission made on another
+  (only the event id is sent; each instance re-reads status from PostgreSQL).
+  `MultiInstanceIT` starts two application instances on one PostgreSQL and one
+  Redis and proves both; `SchedulerLockCoverageTest` fails if a job has no
+  lock. Rate limits, login throttling and queue positions were already in Redis.
+- **Still per instance, or untested with several.** The organiser dashboard's
+  30-second overview cache is per JVM, so instances can disagree for up to
+  30 s. Notification mail is queued in memory and lost if its instance stops.
+  If Redis is unreachable, SSE updates reach only the browsers on the instance
+  that made the change (others see it on reconnect), and Redis pub/sub is
+  at-most-once: an instance that is reconnecting to Redis misses that update,
+  and its browsers catch up on the next update or the 3-minute SSE reconnect. Nothing has run behind a
+  load balancer, with rolling deploys, or with more than two instances, and the
+  other test suites still run one instance with the scheduled jobs and locks
+  off.
 - **Refunds for a charge without an order are manual.** When an order fails
   after the card was charged, online or at the box office, the charge is
   audited and nothing refunds it automatically. An operator finds it with
@@ -326,9 +340,15 @@ and 202 frontend tests, with no failures.
   second per capped event, once, on one laptop with PostgreSQL and Redis in
   Docker, one app instance and no network in between; see the runbook.
   `EventCancelLoadIT` (opt-in the same way) times one event cancellation:
-  about 6 s for 2,000 tickets and 11 s for 4,000 on the same kind of setup. Neither
-  says anything about production capacity. No other load test, one
-  end-to-end browser test (the happy path only), no tracing, and one metric (a counter of failed Stripe webhook
+  about 6 s for 2,000 tickets and 11 s for 4,000 on the same kind of setup. A k6
+  on-sale over HTTP ([loadtest/](loadtest/README.md)) sent 2,000 users at once
+  into the waiting room for 1,000 seats: 512 were admitted and 500 bought
+  through hold and simulated checkout, with no errors and no oversell, on the
+  same laptop with the load generator beside the app; see
+  [docs/experiments/l2-load-queue-checkout.md](docs/experiments/l2-load-queue-checkout.md)
+  for the numbers and what it leaves out (SSE, several instances, Stripe). None
+  of these says anything about production capacity. No end-to-end
+  browser tests, no tracing, and one metric (a counter of failed Stripe webhook
   deliveries, `StripeWebhookFailureFilter`).
 - **Cancelling an event blocks sales of it while it runs.** The cancellation
   holds the event's sale lock for its whole transaction (the timings above),
