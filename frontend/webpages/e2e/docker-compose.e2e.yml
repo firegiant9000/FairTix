@@ -1,0 +1,26 @@
+# E2E overlay for docker-compose.yml. Use it only with the project name
+# fairtix-e2e, so the run gets its own containers and database volume:
+#
+#   docker compose -p fairtix-e2e -f docker-compose.yml -f frontend/webpages/e2e/docker-compose.e2e.yml up --build -d
+#
+# Only environment overrides for this run; no default in application.properties
+# changes. See frontend/webpages/e2e/README.md.
+services:
+  postgres:
+    container_name: fairtix-e2e-postgres
+  redis:
+    container_name: fairtix-e2e-redis
+  mailhog:
+    container_name: fairtix-e2e-mailhog
+  backend:
+    container_name: fairtix-e2e-backend
+    environment:
+      # Never send real mail or charge a card from a test run, whatever .env says.
+      MAIL_HOST: mailhog
+      MAIL_PORT: "1025"
+      MAIL_USERNAME: ""
+      MAIL_PASSWORD: ""
+      MAIL_AUTH: "false"
+      MAIL_STARTTLS: "false"
+      STRIPE_ENABLED: "false"
+      RECAPTCHA_ENABLED: "false"
