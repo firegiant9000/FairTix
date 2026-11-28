@@ -21,7 +21,8 @@ test('join the queue, get admitted, then buy a seat', async ({ page }) => {
     // the stream. Block that poll from before the join (an aborted request leaves the
     // queue state as it is), so only the SSE stream (/queue/stream, through the dev
     // proxy) can deliver the admission.
-    await page.route('**/queue/status', (route) => route.abort());    await page.getByRole('button', { name: 'Join Queue' }).click();
+    await page.route('**/queue/status', (route) => route.abort());
+    await page.getByRole('button', { name: 'Join Queue' }).click();
     await expect(page.getByText(/You're admitted!/)).toBeVisible({ timeout: 30_000 });
     await page.unroute('**/queue/status');
   });
