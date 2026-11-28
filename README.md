@@ -113,7 +113,8 @@ off, payment simulated by the dev profile. Event and venue names are fictional.
   reCAPTCHA on login after repeated failures (when enabled), and velocity
   limits on ticket transfers.
 - **Security gates in CI.** Every pull request to `main` runs the backend
-  tests, the frontend tests with coverage, OWASP Dependency-Check, and a Trivy
+  tests, the frontend tests with coverage, a Playwright browser test, OWASP
+  Dependency-Check, and a Trivy
   scan of the backend image that fails on CRITICAL or HIGH findings not listed
   in [.trivyignore](.trivyignore).
 
@@ -217,6 +218,7 @@ documented in [docs/api-contract.md](docs/api-contract.md).
 ```bash
 cd backend && ./mvnw verify                  # *Test (surefire), then *IT (failsafe); Docker required for both
 cd frontend/webpages && npm test -- --coverage
+cd frontend/webpages && npm run e2e          # Playwright; needs the Compose stack, see below
 ```
 
 Every backend test that starts a Spring context runs on PostgreSQL 16 via
@@ -233,11 +235,15 @@ Concurrency tests force the overlap (latches, or a second connection holding
 the lock until PostgreSQL reports a waiter) rather than relying on timing:
 purchase cap, hold limit, comp limit, transfer versus refund, box-office
 confirm, and the webhook ledger.
+One Playwright spec ([frontend/webpages/e2e/](frontend/webpages/e2e/README.md))
+drives Chromium through the real app on the Compose stack: log in as a demo
+user, hold a seat on a non-queued event, pay through the dev payment
+simulation and see the order and ticket.
 The CI workflow
 ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on pull requests
 to, and pushes to, `main` and `develop`: `./mvnw clean verify` with a Redis
-service container, the frontend suite with coverage, OWASP Dependency-Check,
-and a Trivy image scan. On 2026-11-27 that was 898 surefire, 296 failsafe
+service container, the frontend suite with coverage, the Playwright spec
+against the Compose stack, OWASP Dependency-Check, and a Trivy image scan. On 2026-11-27 that was 898 surefire, 296 failsafe
 and 202 frontend tests, with no failures.
 
 ## Security notes
@@ -321,8 +327,8 @@ and 202 frontend tests, with no failures.
   Docker, one app instance and no network in between; see the runbook.
   `EventCancelLoadIT` (opt-in the same way) times one event cancellation:
   about 6 s for 2,000 tickets and 11 s for 4,000 on the same kind of setup. Neither
-  says anything about production capacity. No other load test, no end-to-end
-  browser tests, no tracing, and one metric (a counter of failed Stripe webhook
+  says anything about production capacity. No other load test, one
+  end-to-end browser test (the happy path only), no tracing, and one metric (a counter of failed Stripe webhook
   deliveries, `StripeWebhookFailureFilter`).
 - **Cancelling an event blocks sales of it while it runs.** The cancellation
   holds the event's sale lock for its whole transaction (the timings above),
