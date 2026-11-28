@@ -113,7 +113,7 @@ off, payment simulated by the dev profile. Event and venue names are fictional.
   reCAPTCHA on login after repeated failures (when enabled), and velocity
   limits on ticket transfers.
 - **Security gates in CI.** Every pull request to `main` runs the backend
-  tests, the frontend tests with coverage, a Playwright browser test, OWASP
+  tests, the frontend tests with coverage, Playwright browser tests, OWASP
   Dependency-Check, and a Trivy
   scan of the backend image that fails on CRITICAL or HIGH findings not listed
   in [.trivyignore](.trivyignore).
@@ -235,16 +235,18 @@ Concurrency tests force the overlap (latches, or a second connection holding
 the lock until PostgreSQL reports a waiter) rather than relying on timing:
 purchase cap, hold limit, comp limit, transfer versus refund, box-office
 confirm, and the webhook ledger.
-One Playwright spec ([frontend/webpages/e2e/](frontend/webpages/e2e/README.md))
-drives Chromium through the real app on the Compose stack: log in as a demo
-user, hold a seat on a non-queued event, pay through the dev payment
-simulation and see the order and ticket.
+Three Playwright specs ([frontend/webpages/e2e/](frontend/webpages/e2e/README.md))
+drive Chromium through the real app on the Compose stack, as demo users: hold
+a seat on a non-queued event and pay through the dev payment simulation; a
+declined card that completes no order and succeeds on retry; and a queued
+event, where seats unlock only after admission arrives over the SSE stream
+(the page's status poll is blocked, so the stream must deliver it). Each ends with the order and the ticket on My Tickets.
 The CI workflow
 ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on pull requests
 to, and pushes to, `main` and `develop`: `./mvnw clean verify` with a Redis
-service container, the frontend suite with coverage, the Playwright spec
+service container, the frontend suite with coverage, the Playwright specs
 against the Compose stack, OWASP Dependency-Check, and a Trivy image scan. On 2026-11-27 that was 898 surefire, 296 failsafe
-and 202 frontend tests, with no failures.
+and 212 frontend tests, with no failures.
 
 ## Security notes
 
@@ -347,8 +349,9 @@ and 202 frontend tests, with no failures.
   same laptop with the load generator beside the app; see
   [docs/experiments/l2-load-queue-checkout.md](docs/experiments/l2-load-queue-checkout.md)
   for the numbers and what it leaves out (SSE, several instances, Stripe). None
-  of these says anything about production capacity. No end-to-end
-  browser tests, no tracing, and one metric (a counter of failed Stripe webhook
+  of these says anything about production capacity. Three end-to-end browser
+  tests (purchase, declined payment, queue; not the Stripe card form or hold
+  expiry), no tracing, and one metric (a counter of failed Stripe webhook
   deliveries, `StripeWebhookFailureFilter`).
 - **Cancelling an event blocks sales of it while it runs.** The cancellation
   holds the event's sale lock for its whole transaction (the timings above),
