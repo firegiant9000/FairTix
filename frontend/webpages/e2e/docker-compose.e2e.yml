@@ -20,6 +20,12 @@ services:
       # interval (checked at startup), so it is shortened with it.
       QUEUE_ADMISSION_INTERVAL_MS: "2000"
       QUEUE_ADMISSION_LOCK_AT_LEAST_FOR: "PT1S"
+      # The auth tier (every /auth/* path but /auth/refresh: /auth/login, and /auth/me
+      # on every page load, twice under the dev server's StrictMode) allows 10 per
+      # minute per path, per IP or user. Every spec runs from one IP, so with three
+      # specs the signed-out /auth/me bucket is already at about 6 of the 10; raise it
+      # so a new spec doesn't turn into a 429. RedisBackedFeaturesIT tests the real limit.
+      RATELIMIT_AUTH: "100"
       # Never send real mail or charge a card from a test run, whatever .env says.
       MAIL_HOST: mailhog
       MAIL_PORT: "1025"
