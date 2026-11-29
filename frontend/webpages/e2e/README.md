@@ -78,3 +78,7 @@ screenshots are in `test-results/`.
   10 s, which would admit it without the stream. The queue spec blocks that poll
   while it waits, so it passes only if the SSE stream delivers the admission
   through the dev proxy.
+- **A higher auth rate limit.** The auth tier (`/auth/login`, and `/auth/me` on every
+  page load) allows 10 a minute per IP or user, and every spec runs from one IP. The
+  overlay sets `RATELIMIT_AUTH=100` so added specs don't hit 429; the real limit is
+  covered by `RedisBackedFeaturesIT`.
