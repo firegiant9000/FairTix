@@ -38,6 +38,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private static final Logger log = LoggerFactory.getLogger(RateLimitFilter.class);
     private static final String AUTH_COOKIE = "fairtix_token";
+    private static final String REFRESH_COOKIE = "fairtix_refresh";
+    private static final String REFRESH_PATH = "/auth/refresh";
     private static final UrlPathHelper PATH_HELPER = new UrlPathHelper();
 
     private static final long WEBHOOK_WARN_INTERVAL_NANOS = TimeUnit.MINUTES.toNanos(1);
@@ -83,6 +85,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
         // Credential endpoints are always keyed by IP: registration hands out a cookie
         // at once, so an account key there would let one client mint fresh buckets.
         String key = credentialEndpoint ? "ip:" + request.getRemoteAddr() : resolveKey(request);
+        // The SPA tries a refresh on every signed-out page load, and without a refresh
+        // cookie that can only get a 401. Give those their own bucket, so many signed-out
+        // visitors behind one IP can't 429 the refreshes that keep signed-in users there
+        // signed in.
+        if (REFRESH_PATH.equals(url) && !hasCookie(request, REFRESH_COOKIE)) {
+            key = "no-refresh-cookie:" + key;
+        }
 
         boolean allowed;
         try {
@@ -195,6 +204,18 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     // Same order as JwtAuthenticationFilter: the auth cookie (what the browser
     // client sends), then the Authorization header.
+    private static boolean hasCookie(HttpServletRequest request, String name) {
+        if (request.getCookies() == null) {
+            return false;
+        }
+        for (Cookie cookie : request.getCookies()) {
+            if (name.equals(cookie.getName())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private String resolveToken(HttpServletRequest request) {
         if (request.getCookies() != null) {
             for (Cookie cookie : request.getCookies()) {

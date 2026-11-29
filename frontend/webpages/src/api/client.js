@@ -71,13 +71,19 @@ async function apiRequest(path, options = {}, isRetry = false, busyAttempt = 0) 
   }
 
   if ((response.status === 401 || response.status === 403) && !isRetry && path !== '/auth/refresh' && path !== '/auth/login') {
+    let refreshResponse;
     try {
-      const refreshResponse = await refreshSession();
+      refreshResponse = await refreshSession();
       if (refreshResponse.ok) {
         return apiRequest(path, options, true, busyAttempt);
       }
     } catch (_) {
       // network error during refresh — fall through to logout
+    }
+    // A throttled refresh says nothing about the session: signing out here would
+    // revoke a refresh token that still works. Fail this request and keep the session.
+    if (refreshResponse && refreshResponse.status === 429) {
+      throw buildError(refreshResponse, 'Too many requests. Please try again shortly.');
     }
     // Refresh failed — signal session expiry to AuthContext via a custom event
     window.dispatchEvent(new CustomEvent('auth:session-expired'));
