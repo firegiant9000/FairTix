@@ -89,6 +89,13 @@ class RedisBackedFeaturesIT extends PostgresIT {
   }
 
   @Test
+  void rateLimiter_allowsElevenSessionChecksFromOneUser() {
+    for (int i = 0; i < 11; i++) {
+      assertThat(rateLimitService.isAllowed("user:me-check", "/auth/me")).as("/auth/me %d", i + 1).isTrue();
+    }
+  }
+
+  @Test
   void rateLimiter_rejectsAfterTheAuthLimit() {
     // ratelimit.auth defaults to 10 per minute.
     for (int i = 0; i < 10; i++) {
