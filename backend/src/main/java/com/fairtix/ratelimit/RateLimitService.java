@@ -23,6 +23,13 @@ public class RateLimitService {
         "/auth/reset-password",
         "/auth/step-up/verify");
 
+    // Under /auth but on the default tier. Exact paths, so a new /auth route stays on
+    // the auth tier until someone decides otherwise.
+    private static final Set<String> DEFAULT_TIER_AUTH_PATHS = Set.of(
+        "/auth/refresh",
+        "/auth/me",
+        "/auth/logout");
+
     private static final Set<String> STRIPE_WEBHOOK_PATHS = Set.of(
         "/api/webhooks/stripe",
         "/api/webhooks/stripe-connect");
@@ -103,10 +110,13 @@ public class RateLimitService {
         if (isStripeWebhook(url)) {
             return webhooksLimit;
         }
-        // Refresh takes a high-entropy cookie, and a failed refresh signs the SPA user
-        // out; after the access cookie expires it's keyed by IP, so 10/min would sign
-        // out users who share a NAT.
-        if (url.equals("/auth/refresh")) {
+        // None of these takes a guessable credential (password, code or emailed token):
+        // refresh and logout take the high-entropy refresh cookie, /auth/me the signed
+        // access JWT. Throttling each one signs users out or keeps them in. Refresh: a failed refresh signs the SPA user out, and after the
+        // access cookie expires it's keyed by IP, so 10/min would sign out users who
+        // share a NAT. /auth/me: the SPA calls it on every page load and reads any
+        // failure as signed out. /auth/logout: a 429 would leave the cookies set.
+        if (DEFAULT_TIER_AUTH_PATHS.contains(url)) {
             return defaultLimit;
         }
         if (isAuthTier(url)) {

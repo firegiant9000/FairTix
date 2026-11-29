@@ -18,8 +18,9 @@ import org.springframework.boot.test.web.server.LocalServerPort;
  * <p>The test client connects from 127.0.0.1, which is a trusted (internal) proxy,
  * the way the load balancer is in a deployment. The client IP must then be the
  * rightmost untrusted X-Forwarded-For entry, never the leftmost one, which the
- * caller controls. The probe is the rate limiter itself: {@code /auth/me} is on
- * the auth tier (10 per minute), so only 429 versus anything else matters here.
+ * caller controls. The probe is the rate limiter itself: {@code /auth/verify} is a
+ * credential endpoint, keyed by IP on the auth tier (10 per minute), and without a
+ * valid token it changes nothing, so only 429 versus anything else matters here.
  *
  * <p>Intended-red commit: {@code e387b53}.
  */
@@ -32,16 +33,18 @@ class ForwardedHeadersIT extends PostgresIT {
 
   private final HttpClient http = HttpClient.newHttpClient();
 
+  private static final String PROBE = "/auth/verify?token=not-a-token";
+
   @Test
   void leftmostXForwardedFor_cannotEscapeTheLimit() throws Exception {
     for (int i = 0; i < AUTH_LIMIT; i++) {
-      assertThat(get("/auth/me", "10.9.8." + i + ", 203.0.113.50").statusCode())
+      assertThat(get(PROBE, "10.9.8." + i + ", 203.0.113.50").statusCode())
           .as("call %d", i + 1).isNotEqualTo(429);
     }
 
-    assertThat(get("/auth/me", "5.6.7.8, 203.0.113.50").statusCode())
+    assertThat(get(PROBE, "5.6.7.8, 203.0.113.50").statusCode())
         .as("a new leftmost entry from the same client").isEqualTo(429);
-    assertThat(get("/auth/me", "5.6.7.8, 203.0.113.51").statusCode())
+    assertThat(get(PROBE, "5.6.7.8, 203.0.113.51").statusCode())
         .as("a different client behind the proxy").isNotEqualTo(429);
   }
 

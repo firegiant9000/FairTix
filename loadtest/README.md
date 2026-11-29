@@ -56,7 +56,7 @@ changes.
 
 | Override | Default | Why |
 |---|---|---|
-| `RATELIMIT_AUTH=1000000` | 10 per minute | The whole auth tier (`/auth/*`, including login, register, verify, password reset and step-up). Login and register are limited **per IP**, and every k6 user comes from one container IP. Everything else stays limited per user at its default (holds and checkout 20/min, seats 60/min, other 100/min). |
+| `RATELIMIT_AUTH=1000000` | 10 per minute | The auth tier (`/auth/*`, including login, register, verify, password reset and step-up; not `/auth/refresh`, `/auth/me` or `/auth/logout`, which are on the default tier). Login and register are limited **per IP**, and every k6 user comes from one container IP. Everything else stays limited per user at its default (holds and checkout 20/min, seats 60/min, other 100/min). |
 | `QUEUE_ADMISSION_INTERVAL_MS=2000` | 30000 | At 30 s ticks the run mostly measures waiting. The batch size stays at 50. |
 | `QUEUE_ADMISSION_LOCK_AT_LEAST_FOR=PT1S` | PT28S | The admission job's ShedLock hold must stay below the interval; the backend checks it at startup. |
 | `MAIL_*` → MailHog, `STRIPE_ENABLED=false`, `RECAPTCHA_ENABLED=false` | from `.env` | A load run must never send real mail or touch Stripe. Every registration, and each admission unless the user's notification preferences suppress it, sends a mail. |

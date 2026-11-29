@@ -140,6 +140,30 @@ public class RateLimitServiceTest {
     }
 
     /**
+     * The SPA calls /auth/me on every page load and treats any failure as signed out, so
+     * at 10/min a user loading an 11th page in a minute (tabs, refreshes, or users behind
+     * one NAT before sign-in) looked signed out. A 429 on /auth/logout would leave the
+     * cookies in place. Neither takes a guessable credential: default tier.
+     */
+    @ParameterizedTest(name = "{0} → default tier")
+    @CsvSource({
+        "/auth/me",
+        "/auth/logout",
+    })
+    public void sessionEndpoints_getTheDefaultTier(String url) {
+        assertEquals(100, rateLimitService.resolveLimit(url));
+    }
+
+    /** Exact paths only: anything else under /auth stays on the auth tier. */
+    @Test
+    public void otherAuthPaths_stayOnTheAuthTier() {
+        assertEquals(10, rateLimitService.resolveLimit("/auth/me/"));
+        assertEquals(10, rateLimitService.resolveLimit("/auth/meta"));
+        assertEquals(10, rateLimitService.resolveLimit("/auth/login"));
+        assertEquals(10, rateLimitService.resolveLimit("/auth/step-up/verify"));
+    }
+
+    /**
      * Stripe sends no cookie, so webhook requests are keyed by IP, and a handful of Stripe
      * IPs carry every event for the platform and all connected accounts. At the default
      * 100/min a busy on-sale gets 429s, and Stripe's retries back off for hours.

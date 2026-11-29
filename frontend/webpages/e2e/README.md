@@ -79,7 +79,9 @@ screenshots are in `test-results/`.
   while it waits, so it passes only if the SSE stream delivers the admission
   through the dev proxy.
 - **A higher auth rate limit.** The auth tier (every `/auth/*` path except
-  `/auth/refresh`, such as `/auth/login` and `/auth/me` on every page load) allows 10
-  a minute per path, per IP or user, and every spec runs from one IP. The
+  `/auth/refresh`, `/auth/me` and `/auth/logout`) allows 10 a minute per path; the
+  credential endpoints (login, register, verify, resend-verification, password reset,
+  step-up) are keyed by IP, and every spec runs
+  from one IP and logs in. The
   overlay sets `RATELIMIT_AUTH=100` so added specs don't hit 429; the real limit is
   covered by `RedisBackedFeaturesIT`.
