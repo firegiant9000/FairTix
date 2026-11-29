@@ -297,10 +297,6 @@ class RateLimitFilterTest {
     }
 
     /**
-     * Refresh needs a high-entropy refresh cookie, so its limit isn't a brute-force
-     * defence; the SPA treats any refresh failure as a sign-out.
-     */
-    /**
      * Every signed-out page load sends a refresh with no refresh cookie, which can only
      * get a 401. It must not use up the per-IP bucket that signed-in users behind the same
      * IP need when their access cookie has expired.
@@ -330,6 +326,10 @@ class RateLimitFilterTest {
         assertEquals("rate_limit:ip:" + REMOTE + ":/auth/me", limiterKey());
     }
 
+    /**
+     * Refresh needs a high-entropy refresh cookie, so its limit isn't a brute-force
+     * defence; the SPA treats any refresh failure as a sign-out.
+     */
     @Test
     void redisError_onRefresh_failsOpen() throws Exception {
         when(redisson.getRateLimiter(anyString())).thenThrow(new RedisException("connection refused"));

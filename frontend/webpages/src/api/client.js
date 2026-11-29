@@ -83,7 +83,9 @@ async function apiRequest(path, options = {}, isRetry = false, busyAttempt = 0) 
     // A throttled refresh says nothing about the session: signing out here would
     // revoke a refresh token that still works. Fail this request and keep the session.
     if (refreshResponse && refreshResponse.status === 429) {
-      throw buildError(refreshResponse, 'Too many requests. Please try again shortly.');
+      const error = buildError(refreshResponse, 'Too many requests. Please try again shortly.');
+      error.code = 'RATE_LIMITED';
+      throw error;
     }
     // Refresh failed — signal session expiry to AuthContext via a custom event
     window.dispatchEvent(new CustomEvent('auth:session-expired'));

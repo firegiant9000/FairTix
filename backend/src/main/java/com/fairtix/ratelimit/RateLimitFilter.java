@@ -202,8 +202,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
         return "ip:" + request.getRemoteAddr();
     }
 
-    // Same order as JwtAuthenticationFilter: the auth cookie (what the browser
-    // client sends), then the Authorization header.
     private static boolean hasCookie(HttpServletRequest request, String name) {
         if (request.getCookies() == null) {
             return false;
@@ -216,6 +214,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
         return false;
     }
 
+    // Same order as JwtAuthenticationFilter: the auth cookie (what the browser
+    // client sends), then the Authorization header.
     private String resolveToken(HttpServletRequest request) {
         if (request.getCookies() != null) {
             for (Cookie cookie : request.getCookies()) {

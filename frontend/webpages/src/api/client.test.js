@@ -97,7 +97,7 @@ test('a rate-limited refresh is a temporary error, not a sign-out', async () => 
     .mockReturnValueOnce(mockResponse(401, {}))  // original fails
     .mockReturnValueOnce(mockResponse(429, {})); // refresh throttled
 
-  await expect(api.get('/api/protected')).rejects.toMatchObject({ status: 429 });
+  await expect(api.get('/api/protected')).rejects.toMatchObject({ status: 429, code: 'RATE_LIMITED' });
   expect(listener).not.toHaveBeenCalled();
 
   window.removeEventListener('auth:session-expired', listener);
