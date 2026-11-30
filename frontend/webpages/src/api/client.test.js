@@ -89,6 +89,20 @@ test('dispatches auth:session-expired when refresh also fails', async () => {
   window.removeEventListener('auth:session-expired', listener);
 });
 
+test('a rate-limited refresh is a temporary error, not a sign-out', async () => {
+  const listener = jest.fn();
+  window.addEventListener('auth:session-expired', listener);
+
+  global.fetch
+    .mockReturnValueOnce(mockResponse(401, {}))  // original fails
+    .mockReturnValueOnce(mockResponse(429, {})); // refresh throttled
+
+  await expect(api.get('/api/protected')).rejects.toMatchObject({ status: 429, code: 'RATE_LIMITED' });
+  expect(listener).not.toHaveBeenCalled();
+
+  window.removeEventListener('auth:session-expired', listener);
+});
+
 test('skips refresh and propagates error for /auth/login 401', async () => {
   global.fetch.mockReturnValue(mockResponse(401, { message: 'Bad credentials' }));
   await expect(api.post('/auth/login', {})).rejects.toMatchObject({ status: 401 });

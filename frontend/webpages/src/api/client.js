@@ -24,6 +24,23 @@ function busyRetryDelay(attempt) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/**
+ * Exchanges the refresh cookie for a new access + refresh pair. Concurrent callers
+ * share one request: refresh rotates the token, so a second request carrying the
+ * old cookie would fail. Resolves to the response; rejects on a network error.
+ */
+export function refreshSession() {
+  if (!refreshPromise) {
+    refreshPromise = fetch(API_BASE + '/auth/refresh', {
+      method: 'POST',
+      credentials: 'include',
+    }).finally(() => {
+      refreshPromise = null;
+    });
+  }
+  return refreshPromise;
+}
+
 async function apiRequest(path, options = {}, isRetry = false, busyAttempt = 0) {
   const headers = {
     ...options.headers,
@@ -54,21 +71,21 @@ async function apiRequest(path, options = {}, isRetry = false, busyAttempt = 0) 
   }
 
   if ((response.status === 401 || response.status === 403) && !isRetry && path !== '/auth/refresh' && path !== '/auth/login') {
-    if (!refreshPromise) {
-      refreshPromise = fetch(API_BASE + '/auth/refresh', {
-        method: 'POST',
-        credentials: 'include',
-      }).finally(() => {
-        refreshPromise = null;
-      });
-    }
+    let refreshResponse;
     try {
-      const refreshResponse = await refreshPromise;
+      refreshResponse = await refreshSession();
       if (refreshResponse.ok) {
         return apiRequest(path, options, true, busyAttempt);
       }
     } catch (_) {
       // network error during refresh — fall through to logout
+    }
+    // A throttled refresh says nothing about the session: signing out here would
+    // revoke a refresh token that still works. Fail this request and keep the session.
+    if (refreshResponse && refreshResponse.status === 429) {
+      const error = buildError(refreshResponse, 'Too many requests. Please try again shortly.');
+      error.code = 'RATE_LIMITED';
+      throw error;
     }
     // Refresh failed — signal session expiry to AuthContext via a custom event
     window.dispatchEvent(new CustomEvent('auth:session-expired'));

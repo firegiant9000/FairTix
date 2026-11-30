@@ -297,6 +297,36 @@ class RateLimitFilterTest {
     }
 
     /**
+     * Every signed-out page load sends a refresh with no refresh cookie, which can only
+     * get a 401. It must not use up the per-IP bucket that signed-in users behind the same
+     * IP need when their access cookie has expired.
+     */
+    @Test
+    void refreshWithoutRefreshCookie_hasItsOwnBucket() throws Exception {
+        filter.doFilter(request("POST", "/auth/refresh"), new MockHttpServletResponse(), chain);
+
+        assertEquals("rate_limit:no-refresh-cookie:ip:" + REMOTE + ":/auth/refresh", limiterKey());
+    }
+
+    @Test
+    void refreshWithRefreshCookie_keepsTheIpBucket() throws Exception {
+        MockHttpServletRequest request = request("POST", "/auth/refresh");
+        request.setCookies(new Cookie("fairtix_refresh", "raw-refresh"));
+
+        filter.doFilter(request, new MockHttpServletResponse(), chain);
+
+        assertEquals("rate_limit:ip:" + REMOTE + ":/auth/refresh", limiterKey());
+    }
+
+    /** Only refresh gets the split: other paths without the cookie keep their key. */
+    @Test
+    void otherPathsWithoutRefreshCookie_keepTheirKey() throws Exception {
+        filter.doFilter(request("GET", "/auth/me"), new MockHttpServletResponse(), chain);
+
+        assertEquals("rate_limit:ip:" + REMOTE + ":/auth/me", limiterKey());
+    }
+
+    /**
      * Refresh needs a high-entropy refresh cookie, so its limit isn't a brute-force
      * defence; the SPA treats any refresh failure as a sign-out.
      */
