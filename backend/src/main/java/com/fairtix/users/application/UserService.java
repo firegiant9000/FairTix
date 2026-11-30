@@ -1,6 +1,7 @@
 package com.fairtix.users.application;
 
 import com.fairtix.audit.application.AuditService;
+import com.fairtix.auth.infrastructure.RefreshTokenRepository;
 import com.fairtix.inventory.domain.HoldStatus;
 import com.fairtix.inventory.domain.SeatStatus;
 import com.fairtix.inventory.domain.SeatHold;
@@ -24,15 +25,18 @@ public class UserService {
   private final SeatHoldRepository seatHoldRepository;
   private final SeatRepository seatRepository;
   private final AuditService auditService;
+  private final RefreshTokenRepository refreshTokenRepository;
 
   public UserService(UserRepository userRepository,
       SeatHoldRepository seatHoldRepository,
       SeatRepository seatRepository,
-      AuditService auditService) {
+      AuditService auditService,
+      RefreshTokenRepository refreshTokenRepository) {
     this.userRepository = userRepository;
     this.seatHoldRepository = seatHoldRepository;
     this.seatRepository = seatRepository;
     this.auditService = auditService;
+    this.refreshTokenRepository = refreshTokenRepository;
   }
 
   /**
@@ -104,5 +108,8 @@ public class UserService {
     user.setPassword("DELETED");
     user.setDeletedAt(Instant.now());
     userRepository.save(user);
+    // Sign out every session; /auth/refresh also refuses a deleted account. Access tokens
+    // are stateless and last up to 15 minutes.
+    refreshTokenRepository.deleteAllByUserId(user.getId());
   }
 }

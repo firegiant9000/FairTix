@@ -159,13 +159,21 @@ public class AuthController {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token expired or revoked");
         }
 
+        // A password reset or deletion updates the user row, then deletes the account's refresh
+        // tokens, in one transaction. The share lock orders this refresh against it: one that
+        // committed first makes this lock wait, and the re-read below sees the token gone; one
+        // that starts later waits for this commit, so its delete also takes the token issued here.
+        UUID userId = stored.getUserId();
+        var user = userRepository.findAndShareLockById(userId)
+                .filter(u -> !u.isDeleted())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
+        if (!refreshTokenRepository.existsByIdAndRevokedFalse(stored.getId())) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token expired or revoked");
+        }
+
         // Rotate: revoke old, issue new
         stored.setRevoked(true);
         refreshTokenRepository.save(stored);
-
-        UUID userId = stored.getUserId();
-        var user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
 
         String newJwt = jwtService.generateToken(userId, user.getEmail(), user.getRole().name());
         String newRawRefresh = jwtService.generateRefreshToken(userId);

@@ -14,7 +14,15 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
 
     Optional<RefreshToken> findByTokenHash(String tokenHash);
 
-    @Modifying
+    /** A fresh read, past the persistence context: whether the token is still unrevoked. */
+    boolean existsByIdAndRevokedFalse(UUID id);
+
+    /**
+     * Ends every session of the account. Flushes first, so a pending update of the user row
+     * (the new password, the anonymised email) takes that row's lock before this statement
+     * runs; {@code AuthController.refresh} share-locks the same row, see there.
+     */
+    @Modifying(flushAutomatically = true)
     @Query("DELETE FROM RefreshToken t WHERE t.userId = :userId")
     void deleteAllByUserId(@Param("userId") UUID userId);
 
