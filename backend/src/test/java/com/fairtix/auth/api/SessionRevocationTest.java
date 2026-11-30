@@ -4,6 +4,7 @@ import com.fairtix.auth.WithMockPrincipal;
 import com.fairtix.auth.application.JwtService;
 import com.fairtix.auth.domain.PasswordResetToken;
 import com.fairtix.auth.infrastructure.PasswordResetTokenRepository;
+import com.fairtix.auth.infrastructure.RefreshTokenRepository;
 import com.fairtix.users.domain.Role;
 import com.fairtix.users.domain.User;
 import com.fairtix.users.infrastructure.UserRepository;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -24,6 +26,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -44,6 +47,8 @@ class SessionRevocationTest {
   @Autowired private UserRepository userRepository;
   @Autowired private PasswordResetTokenRepository resetTokenRepository;
   @Autowired private PasswordEncoder passwordEncoder;
+  @Autowired private JdbcTemplate jdbcTemplate;
+  @Autowired private RefreshTokenRepository refreshTokenRepository;
 
   private MockMvc mockMvc;
   private User user;
@@ -78,23 +83,26 @@ class SessionRevocationTest {
 
   @Test
   void selfDeletion_revokesRefreshTokens() throws Exception {
-    String session = jwtService.generateRefreshToken(user.getId());
+    String session = flushedSession(user);
 
     mockMvc.perform(delete("/api/users/me")
             .with(WithMockPrincipal.user(user.getId(), user.getEmail())))
         .andExpect(status().isNoContent());
 
+    // Refresh refuses a deleted account anyway; check the rows went too.
+    assertEquals(0, tokensOf(user));
     refresh(session).andExpect(status().isUnauthorized());
   }
 
   @Test
   void adminDeletion_revokesTheTargetsRefreshTokens() throws Exception {
-    String session = jwtService.generateRefreshToken(user.getId());
+    String session = flushedSession(user);
 
     mockMvc.perform(delete("/api/admin/users/" + user.getId())
             .with(WithMockPrincipal.admin(admin.getId(), admin.getEmail())))
         .andExpect(status().isNoContent());
 
+    assertEquals(0, tokensOf(user));
     refresh(session).andExpect(status().isUnauthorized());
   }
 
@@ -106,6 +114,20 @@ class SessionRevocationTest {
     userRepository.saveAndFlush(user);
 
     refresh(session).andExpect(status().isUnauthorized());
+  }
+
+  /** A session whose row is in the database, so the JDBC count below can see it go. */
+  private String flushedSession(User u) {
+    String session = jwtService.generateRefreshToken(u.getId());
+    refreshTokenRepository.flush();
+    assertEquals(1, tokensOf(u));
+    return session;
+  }
+
+  private int tokensOf(User u) {
+    Integer count = jdbcTemplate.queryForObject(
+        "SELECT COUNT(*) FROM refresh_tokens WHERE user_id = ?", Integer.class, u.getId());
+    return count == null ? 0 : count;
   }
 
   private ResultActions refresh(String rawRefreshToken) throws Exception {

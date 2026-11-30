@@ -33,8 +33,7 @@ import org.springframework.web.context.WebApplicationContext;
 /**
  * A refresh in flight while the account's password is reset must not leave a session behind.
  * {@code /auth/refresh} share-locks the user row; a reset updates that row before it deletes
- * the account's refresh tokens. A third connection plays one side in each test, holding its
- * locks while the other side runs, then commits.
+ * the account's refresh tokens. Each test is red without the share lock.
  */
 class SessionRevocationRaceIT extends PostgresIT {
 
@@ -74,7 +73,8 @@ class SessionRevocationRaceIT extends PostgresIT {
               .cookie(new Cookie("fairtix_refresh", session)))
           .andReturn());
 
-      assertThat(awaitLockWaiters(1)).as("refresh waits on the reset's user-row lock").isTrue();
+      assertThat(awaitLockWaiter("for share"))
+          .as("refresh waits on the reset's user-row lock").isTrue();
       reset.commit();
       assertThat(refresh.get(30, TimeUnit.SECONDS).getResponse().getStatus()).isEqualTo(401);
     } finally {
@@ -85,34 +85,40 @@ class SessionRevocationRaceIT extends PostgresIT {
   }
 
   /**
-   * A refresh holds the user-row share lock and has inserted its new token, not yet committed:
-   * the reset waits for it, and its delete then takes the new token too.
+   * The real refresh runs first and is held just before its commit: a third connection locks the
+   * old token row, so the refresh (holding the user-row share lock, its new token inserted) waits
+   * on its rotation UPDATE. The reset then has to wait for the refresh, and its delete takes the
+   * new token too. Without the share lock the reset's delete runs first and misses the new token.
    */
   @Test
   void resetDuringAnUncommittedRefresh_deletesTheTokenThatRefreshIssued() throws Exception {
     User user = saveUser();
+    String session = jwtService.generateRefreshToken(user.getId());
     String resetToken = saveResetToken(user);
+    MockMvc mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
 
-    ExecutorService pool = Executors.newSingleThreadExecutor();
-    try (Connection refresh = dataSource.getConnection()) {
-      refresh.setAutoCommit(false);
-      try (PreparedStatement ps = refresh.prepareStatement(
-          "SELECT id FROM users WHERE id = ? FOR SHARE")) {
+    ExecutorService pool = Executors.newFixedThreadPool(2);
+    try (Connection blocker = dataSource.getConnection()) {
+      blocker.setAutoCommit(false);
+      try (PreparedStatement ps = blocker.prepareStatement(
+          "SELECT id FROM refresh_tokens WHERE user_id = ? FOR UPDATE")) {
         ps.setObject(1, user.getId());
         ps.executeQuery().close();
       }
-      try (PreparedStatement ps = refresh.prepareStatement(
-          "INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, revoked, created_at)"
-              + " VALUES (gen_random_uuid(), ?, ?, now() + interval '7 days', false, now())")) {
-        ps.setObject(1, user.getId());
-        ps.setString(2, "hash-" + UUID.randomUUID());
-        ps.executeUpdate();
-      }
+
+      Future<MvcResult> refresh = pool.submit(() -> mockMvc.perform(post("/auth/refresh")
+              .header("Origin", SPA)
+              .cookie(new Cookie("fairtix_refresh", session)))
+          .andReturn());
+      assertThat(awaitLockWaiter("update refresh_tokens"))
+          .as("refresh is held at its rotation UPDATE").isTrue();
 
       Future<?> reset = pool.submit(() -> passwordResetService.resetPassword(resetToken, "N3w-Passw0rd!"));
+      assertThat(awaitLockWaiter("update users"))
+          .as("reset waits on the refresh's share lock").isTrue();
 
-      assertThat(awaitLockWaiters(1)).as("reset waits on the refresh's share lock").isTrue();
-      refresh.commit();
+      blocker.rollback();
+      assertThat(refresh.get(30, TimeUnit.SECONDS).getResponse().getStatus()).isEqualTo(200);
       reset.get(30, TimeUnit.SECONDS);
     } finally {
       pool.shutdownNow();
@@ -142,13 +148,15 @@ class SessionRevocationRaceIT extends PostgresIT {
     return resetTokenRepository.save(token).getToken();
   }
 
-  private boolean awaitLockWaiters(int waiters) throws InterruptedException {
+  /** Waits until a backend running a statement containing {@code sqlFragment} is blocked on a lock. */
+  private boolean awaitLockWaiter(String sqlFragment) throws InterruptedException {
     long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
     while (System.nanoTime() < deadline) {
       Integer count = jdbcTemplate.queryForObject(
           "SELECT COUNT(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
-              + " AND datname = current_database()", Integer.class);
-      if (count != null && count >= waiters) {
+              + " AND datname = current_database() AND query ILIKE '%' || ? || '%'",
+          Integer.class, sqlFragment);
+      if (count != null && count >= 1) {
         return true;
       }
       Thread.sleep(50);
