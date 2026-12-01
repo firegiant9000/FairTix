@@ -3,6 +3,7 @@ package com.fairtix.auth.application;
 import com.fairtix.audit.application.AuditService;
 import com.fairtix.auth.domain.PasswordResetToken;
 import com.fairtix.auth.infrastructure.PasswordResetTokenRepository;
+import com.fairtix.auth.infrastructure.RefreshTokenRepository;
 import com.fairtix.notifications.application.EmailTemplateService;
 import com.fairtix.notifications.application.NotificationGate;
 import com.fairtix.notifications.domain.NotificationCategory;
@@ -52,6 +53,7 @@ public class PasswordResetService {
     private final RedissonClient redissonClient;
     private final String baseUrl;
     private final UserEmailLookup userEmailLookup;
+    private final RefreshTokenRepository refreshTokenRepository;
 
     public PasswordResetService(
             PasswordResetTokenRepository tokenRepository,
@@ -63,8 +65,10 @@ public class PasswordResetService {
             AuditService auditService,
             RedissonClient redissonClient,
             @Value("${app.base-url}") String baseUrl,
-            UserEmailLookup userEmailLookup) {
+            UserEmailLookup userEmailLookup,
+            RefreshTokenRepository refreshTokenRepository) {
         this.userEmailLookup = userEmailLookup;
+        this.refreshTokenRepository = refreshTokenRepository;
         this.tokenRepository = tokenRepository;
         this.userRepository = userRepository;
         this.notificationGate = notificationGate;
@@ -147,6 +151,10 @@ public class PasswordResetService {
 
         user.setPassword(passwordEncoder.encode(newPassword));
         userRepository.save(user);
+
+        // A reset is how a user locks out whoever has their password: sign out every session.
+        // Access tokens are stateless and last up to 15 minutes; refresh tokens end here.
+        refreshTokenRepository.deleteAllByUserId(user.getId());
 
         token.setUsedAt(Instant.now());
         tokenRepository.save(token);

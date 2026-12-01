@@ -5,10 +5,14 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import com.fairtix.users.domain.User;
+
+import jakarta.persistence.LockModeType;
 
 @Repository
 public interface UserRepository extends JpaRepository<User, UUID> {
@@ -22,6 +26,14 @@ public interface UserRepository extends JpaRepository<User, UUID> {
    * {@code UserEmailLookup} still ranks several, as a defence.
    */
   List<User> findAllByEmailIgnoreCaseOrderByCreatedAtAscIdAsc(String email);
+
+  /**
+   * FOR SHARE on the user row: waits for a password reset or deletion that has updated the
+   * row, and holds one off until the caller commits. Used by the token refresh.
+   */
+  @Lock(LockModeType.PESSIMISTIC_READ)
+  @Query("SELECT u FROM User u WHERE u.id = :id")
+  Optional<User> findAndShareLockById(@Param("id") UUID id);
 
   @Query("SELECT u.role, COUNT(u) FROM User u GROUP BY u.role")
   List<Object[]> countByRoleGrouped();
