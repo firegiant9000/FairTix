@@ -72,8 +72,11 @@ public class AuthService {
    * Not {@code @Transactional}: the user commits first (one connection, audit in the
    * same transaction), and only then is the verification token written and the email
    * sent. A token written before the commit can't see the user row (foreign key).
+   *
+   * <p>The refresh token commits with the user, before the email: a reset or deletion
+   * that lands during the send then revokes it like any other session.
    */
-  public String register(RegisterRequest request) {
+  public LoginTokens register(RegisterRequest request) {
     RegistrationPolicy.Decision decision = registrationPolicy.check(request.email());
     if (!decision.allowed()) {
       // No transaction is open, so the REQUIRES_NEW audit takes one connection.
@@ -91,18 +94,21 @@ public class AuthService {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "User already exists");
     }
 
-    User user = transactionTemplate.execute(status -> {
+    String passwordHash = passwordEncoder.encode(request.password());
+    record Registered(User user, String refreshToken) {}
+    Registered registered = transactionTemplate.execute(status -> {
       User created = new User();
       // Stored trimmed and lower-cased, as comp stubs are, so one address has one spelling.
       created.setEmail(email);
-      created.setPassword(passwordEncoder.encode(request.password()));
+      created.setPassword(passwordHash);
       created.setEmailVerified(decision.preVerified());
       userRepository.saveAndFlush(created);
       notificationPreferenceService.createDefault(created.getId());
       auditService.logInCurrentTransaction(created.getId(), "USER_REGISTERED", "USER",
           created.getId(), null);
-      return created;
+      return new Registered(created, jwtService.generateRefreshToken(created.getId()));
     });
+    User user = registered.user();
 
     try {
       if (!user.isEmailVerified()) {
@@ -115,10 +121,11 @@ public class AuthService {
           e.getClass().getSimpleName());
     }
 
-    return jwtService.generateToken(
+    String accessToken = jwtService.generateToken(
         user.getId(),
         user.getEmail(),
         user.getRole().name());
+    return new LoginTokens(accessToken, registered.refreshToken());
   }
 
   /** The access JWT and the raw refresh token of a successful login. */

@@ -91,14 +91,10 @@ public class AuthController {
     // Deliberately not @Transactional, like login: AuthService.register commits the
     // user before the verification token and email, and anyone can call this.
     public AuthResponse register(@Valid @RequestBody RegisterRequest request, HttpServletResponse response) {
-        String jwt = service.register(request);
-        var claims = jwtService.extractAllClaims(jwt);
-        UUID userId = UUID.fromString(claims.get("userId", String.class));
-
-        String rawRefresh = jwtService.generateRefreshToken(userId);
-        addAccessCookie(response, jwt);
-        addRefreshCookie(response, rawRefresh);
-        return buildAuthResponse(jwt);
+        AuthService.LoginTokens tokens = service.register(request);
+        addAccessCookie(response, tokens.accessToken());
+        addRefreshCookie(response, tokens.refreshToken());
+        return buildAuthResponse(tokens.accessToken());
     }
 
     @Operation(summary = "Log in",
