@@ -79,7 +79,7 @@ class EmailCaseLookupIT extends PostgresIT {
   void loginWithADifferentCaseEmail_withOneMatch_signsIn() {
     newUser("alice@test.com", PASSWORD, true);
 
-    assertThat(authService.login(new LoginRequest("ALICE@test.com", PASSWORD, null))).isNotBlank();
+    assertThat(authService.login(new LoginRequest("ALICE@test.com", PASSWORD, null)).accessToken()).isNotBlank();
   }
 
   /**
