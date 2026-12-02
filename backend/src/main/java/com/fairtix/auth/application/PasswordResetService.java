@@ -134,7 +134,9 @@ public class PasswordResetService {
      */
     @Transactional
     public void resetPassword(String tokenValue, String newPassword) {
-        PasswordResetToken token = tokenRepository.findByToken(tokenValue)
+        // Locked, so the token is single-use under concurrency: a second reset with the same
+        // token waits for this one and then sees used_at set.
+        PasswordResetToken token = tokenRepository.findAndLockByToken(tokenValue)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid or expired reset token"));
 
         if (token.isUsed()) {
