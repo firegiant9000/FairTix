@@ -72,8 +72,11 @@ public class AuthService {
    * Not {@code @Transactional}: the user commits first (one connection, audit in the
    * same transaction), and only then is the verification token written and the email
    * sent. A token written before the commit can't see the user row (foreign key).
+   *
+   * <p>The refresh token commits with the user, before the email: a reset or deletion
+   * that lands during the send then revokes it like any other session.
    */
-  public String register(RegisterRequest request) {
+  public LoginTokens register(RegisterRequest request) {
     RegistrationPolicy.Decision decision = registrationPolicy.check(request.email());
     if (!decision.allowed()) {
       // No transaction is open, so the REQUIRES_NEW audit takes one connection.
@@ -91,18 +94,21 @@ public class AuthService {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "User already exists");
     }
 
-    User user = transactionTemplate.execute(status -> {
+    String passwordHash = passwordEncoder.encode(request.password());
+    record Registered(User user, String refreshToken) {}
+    Registered registered = transactionTemplate.execute(status -> {
       User created = new User();
       // Stored trimmed and lower-cased, as comp stubs are, so one address has one spelling.
       created.setEmail(email);
-      created.setPassword(passwordEncoder.encode(request.password()));
+      created.setPassword(passwordHash);
       created.setEmailVerified(decision.preVerified());
       userRepository.saveAndFlush(created);
       notificationPreferenceService.createDefault(created.getId());
       auditService.logInCurrentTransaction(created.getId(), "USER_REGISTERED", "USER",
           created.getId(), null);
-      return created;
+      return new Registered(created, jwtService.generateRefreshToken(created.getId()));
     });
+    User user = registered.user();
 
     try {
       if (!user.isEmailVerified()) {
@@ -115,13 +121,17 @@ public class AuthService {
           e.getClass().getSimpleName());
     }
 
-    return jwtService.generateToken(
+    String accessToken = jwtService.generateToken(
         user.getId(),
         user.getEmail(),
         user.getRole().name());
+    return new LoginTokens(accessToken, registered.refreshToken());
   }
 
-  public String login(LoginRequest request) {
+  /** The access JWT and the raw refresh token of a successful login. */
+  public record LoginTokens(String accessToken, String refreshToken) {}
+
+  public LoginTokens login(LoginRequest request) {
     String email = request.email();
 
     // Check lockout before anything else
@@ -141,19 +151,49 @@ public class AuthService {
 
     if (user == null || user.isDeleted()
         || !passwordEncoder.matches(request.password(), user.getPassword())) {
-      long failures = loginAttemptService.recordFailure(email);
-      auditFailedLogin(user, failures);
-      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials");
+      throw failedLogin(email, user);
+    }
+
+    // The password was checked against a hash read without a lock. A reset that committed
+    // since then makes the submitted password stale: no session for it.
+    String refreshToken = issueRefreshTokenIfPasswordUnchanged(user);
+    if (refreshToken == null) {
+      throw failedLogin(email, user);
     }
 
     // Successful login — reset attempts
     loginAttemptService.resetAttempts(email);
     auditService.log(user.getId(), "USER_LOGIN", "USER", user.getId(), null);
 
-    return jwtService.generateToken(
+    String accessToken = jwtService.generateToken(
         user.getId(),
         user.getEmail(),
         user.getRole().name());
+    return new LoginTokens(accessToken, refreshToken);
+  }
+
+  /**
+   * Issues the refresh token in one short transaction, only if the account is live and its
+   * password hash is still the one the login verified. A password reset or deletion updates
+   * the user row, then deletes the account's refresh tokens, in one transaction. The share lock
+   * orders this against it: one that updated the row first makes this read wait and then see
+   * the new hash; one that starts later waits for this commit, so its delete also takes the
+   * token issued here. Runs only after a password check passed, so anonymous callers can't
+   * hold connections with it.
+   */
+  private String issueRefreshTokenIfPasswordUnchanged(User user) {
+    return transactionTemplate.execute(status -> {
+      boolean unchanged = userRepository.findLivePasswordHashForShare(user.getId())
+          .filter(hash -> hash.equals(user.getPassword()))
+          .isPresent();
+      return unchanged ? jwtService.generateRefreshToken(user.getId()) : null;
+    });
+  }
+
+  private ResponseStatusException failedLogin(String email, User user) {
+    long failures = loginAttemptService.recordFailure(email);
+    auditFailedLogin(user, failures);
+    return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials");
   }
 
   /**

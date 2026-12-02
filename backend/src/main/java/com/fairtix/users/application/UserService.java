@@ -54,7 +54,8 @@ public class UserService {
 
     releaseUserHolds(userId);
     anonymizeUser(user);
-    auditService.log(userId, "USER_DELETED", "USER", userId, null);
+    // Same connection: the user and seat rows stay locked until commit.
+    auditService.logInCurrentTransaction(userId, "USER_DELETED", "USER", userId, null);
   }
 
   /**
@@ -76,7 +77,8 @@ public class UserService {
 
     releaseUserHolds(targetUserId);
     anonymizeUser(target);
-    auditService.log(adminId, "ADMIN_USER_DELETED", "USER", targetUserId, null);
+    auditService.logInCurrentTransaction(adminId, "ADMIN_USER_DELETED", "USER", targetUserId,
+        null);
   }
 
   private void releaseUserHolds(UUID userId) {

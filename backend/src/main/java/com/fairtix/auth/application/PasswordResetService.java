@@ -4,6 +4,7 @@ import com.fairtix.audit.application.AuditService;
 import com.fairtix.auth.domain.PasswordResetToken;
 import com.fairtix.auth.infrastructure.PasswordResetTokenRepository;
 import com.fairtix.auth.infrastructure.RefreshTokenRepository;
+import com.fairtix.common.AfterCommit;
 import com.fairtix.notifications.application.EmailTemplateService;
 import com.fairtix.notifications.application.NotificationGate;
 import com.fairtix.notifications.domain.NotificationCategory;
@@ -134,7 +135,9 @@ public class PasswordResetService {
      */
     @Transactional
     public void resetPassword(String tokenValue, String newPassword) {
-        PasswordResetToken token = tokenRepository.findByToken(tokenValue)
+        // Locked, so the token is single-use under concurrency: a second reset with the same
+        // token waits for this one and then sees used_at set.
+        PasswordResetToken token = tokenRepository.findAndLockByToken(tokenValue)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid or expired reset token"));
 
         if (token.isUsed()) {
@@ -159,14 +162,18 @@ public class PasswordResetService {
         token.setUsedAt(Instant.now());
         tokenRepository.save(token);
 
-        // Clear any active login lockout so the user can log in immediately
-        loginAttemptService.resetAttempts(user.getEmail());
+        // On this connection, not REQUIRES_NEW: the user row is locked from the password
+        // update on, and a second pooled connection must not be needed while it is.
+        // An audit failure rolls the reset back.
+        auditService.logInCurrentTransaction(user.getId(), "PASSWORD_RESET_COMPLETED", "USER",
+                user.getId(), null);
 
-        try {
-            auditService.log(user.getId(), "PASSWORD_RESET_COMPLETED", "USER", user.getId(), null);
-        } catch (Exception e) {
-            log.warn("Failed to write audit log for password reset completion userId={}", user.getId());
-        }
+        // Clear any login lockout once the new password is committed, so the user can log
+        // in at once. After commit: no Redis round trip while the row lock is held, and a
+        // rolled-back reset leaves the lockout in place.
+        String email = user.getEmail();
+        AfterCommit.run("clear login lockout after password reset userId=" + user.getId(),
+                () -> loginAttemptService.resetAttempts(email));
     }
 
     private void checkRateLimit(String email) {

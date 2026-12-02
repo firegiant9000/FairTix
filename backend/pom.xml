@@ -5,7 +5,7 @@
   <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>4.1.3</version>
+    <version>4.2.0</version>
     <relativePath/> <!-- lookup parent from repository -->
   </parent>
   <groupId>com.fairtix</groupId>
@@ -184,7 +184,7 @@
       <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
       <!-- 3.2.x is the springdoc line built on Boot 4.1 (3.2.0 is built on 4.1.2; 2.x
            fails context startup on Boot 4.1, 3.2.1 is built on Boot 4.2). -->
-      <version>3.2.0</version>
+      <version>3.2.1</version>
     </dependency>
     <!-- Overrides the swagger-ui that springdoc 3.2.0 brings in (5.34.0). springdoc 3 serves
          the webjar by version, so springdoc.swagger-ui.version in both application.properties
