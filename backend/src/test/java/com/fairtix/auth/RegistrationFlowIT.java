@@ -2,6 +2,7 @@ package com.fairtix.auth;
 
 import com.fairtix.notifications.application.NotificationGate;
 import com.fairtix.support.PostgresIT;
+import com.fairtix.users.application.UserService;
 import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -54,6 +56,7 @@ class RegistrationFlowIT extends PostgresIT {
   @Autowired private JdbcTemplate jdbc;
   @Autowired private DataSource dataSource;
   @MockitoSpyBean private NotificationGate notificationGate;
+  @Autowired private UserService userService;
 
   private MockMvc mockMvc;
 
@@ -101,6 +104,29 @@ class RegistrationFlowIT extends PostgresIT {
     assertThat(activeAtSend).hasSize(1);
     assertThat(activeAtSend.get(0)).isLessThanOrEqualTo(1);
     assertThat(txAtSend).containsExactly(false);
+  }
+
+  /**
+   * The new session commits with the user, so a deletion that lands while the verification
+   * email is being sent revokes it. Red when the refresh token was issued after the send:
+   * it outlived the deleted account.
+   */
+  @Test
+  void deletionDuringTheSend_leavesNoSession() throws Exception {
+    String email = "del-" + UUID.randomUUID() + "@test.com";
+    AtomicReference<UUID> deleted = new AtomicReference<>();
+    doAnswer(inv -> {
+      UUID userId = jdbc.queryForObject("SELECT id FROM users WHERE email = ?", UUID.class, email);
+      userService.deleteAccount(userId);
+      deleted.set(userId);
+      return inv.callRealMethod();
+    }).when(notificationGate).sendEmail(any(), any(), anyString(), anyString(), anyString());
+
+    assertThat(register(email)).isEqualTo(200);
+
+    assertThat(deleted.get()).as("the account was deleted during the send").isNotNull();
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE user_id = ?",
+        Integer.class, deleted.get())).isZero();
   }
 
   /** The deployed setting behind {@link #concurrentSameEmail_one409}'s log check. */
