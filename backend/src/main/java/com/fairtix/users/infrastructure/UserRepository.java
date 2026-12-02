@@ -35,6 +35,16 @@ public interface UserRepository extends JpaRepository<User, UUID> {
   @Query("SELECT u FROM User u WHERE u.id = :id")
   Optional<User> findAndShareLockById(@Param("id") UUID id);
 
+  /**
+   * The stored password hash of a live (not deleted) account, read FOR SHARE: waits for a
+   * password reset or deletion that has updated the row, and holds one off until the caller
+   * commits. Native and scalar so it reads the row, not an entity already in the persistence
+   * context (open-in-view). Used by login before it issues a refresh token.
+   */
+  @Query(value = "SELECT password FROM users WHERE id = :id AND deleted_at IS NULL FOR SHARE",
+      nativeQuery = true)
+  Optional<String> findLivePasswordHashForShare(@Param("id") UUID id);
+
   @Query("SELECT u.role, COUNT(u) FROM User u GROUP BY u.role")
   List<Object[]> countByRoleGrouped();
 }

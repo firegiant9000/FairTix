@@ -109,16 +109,12 @@ public class AuthController {
     @PostMapping("/login")
     // Deliberately not @Transactional: a failed login writes a REQUIRES_NEW audit
     // row, and holding an outer connection meanwhile lets unauthenticated callers
-    // starve the pool. generateRefreshToken has its own transaction.
+    // starve the pool. AuthService.login issues the refresh token in its own short transaction.
     public AuthResponse login(@Valid @RequestBody LoginRequest request, HttpServletResponse response) {
-        String jwt = service.login(request);
-        var claims = jwtService.extractAllClaims(jwt);
-        UUID userId = UUID.fromString(claims.get("userId", String.class));
-
-        String rawRefresh = jwtService.generateRefreshToken(userId);
-        addAccessCookie(response, jwt);
-        addRefreshCookie(response, rawRefresh);
-        return buildAuthResponse(jwt);
+        AuthService.LoginTokens tokens = service.login(request);
+        addAccessCookie(response, tokens.accessToken());
+        addRefreshCookie(response, tokens.refreshToken());
+        return buildAuthResponse(tokens.accessToken());
     }
 
     @Operation(summary = "Get current user",

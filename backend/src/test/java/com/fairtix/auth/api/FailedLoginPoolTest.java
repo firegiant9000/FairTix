@@ -2,18 +2,24 @@ package com.fairtix.auth.api;
 
 import com.fairtix.audit.domain.AuditLog;
 import com.fairtix.audit.infrastructure.AuditLogRepository;
+import com.fairtix.users.domain.User;
+import com.fairtix.users.infrastructure.UserRepository;
+import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.sql.Connection;
 import java.util.List;
 import java.util.UUID;
+import javax.sql.DataSource;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -39,9 +45,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 class FailedLoginPoolTest {
 
   private static final int CONCURRENT = 12; // 3x the test pool of 4
+  private static final String GOOD_PASSWORD = "G00d-Passw0rd!";
 
   @Autowired private WebApplicationContext context;
   @Autowired private AuditLogRepository auditLogRepository;
+  @Autowired private UserRepository userRepository;
+  @Autowired private PasswordEncoder passwordEncoder;
+  @Autowired private DataSource dataSource;
 
   @Test
   void concurrentFailedLogins_allReturn401() throws Exception {
@@ -81,5 +91,46 @@ class FailedLoginPoolTest {
     } finally {
       pool.shutdownNow();
     }
+  }
+
+  /**
+   * A successful login needs one connection, not two. Its refresh token is issued in a
+   * transaction whose connection open-in-view keeps until the request ends, so the
+   * {@code USER_LOGIN} audit must use that connection. With the test holding all but one of
+   * the pool's connections, a login that asks for a second one times out and fails.
+   */
+  @Test
+  void successfulLogin_needsOnlyOneConnection() throws Exception {
+    MockMvc mockMvc = MockMvcBuilders.webAppContextSetup(context)
+        .apply(springSecurity())
+        .build();
+    User user = new User();
+    user.setEmail("pool-ok-" + UUID.randomUUID() + "@test.com");
+    user.setPassword(passwordEncoder.encode(GOOD_PASSWORD));
+    userRepository.save(user);
+
+    int poolSize = dataSource.unwrap(HikariDataSource.class).getMaximumPoolSize();
+    List<Connection> held = new ArrayList<>();
+    int status;
+    try {
+      for (int i = 0; i < poolSize - 1; i++) {
+        held.add(dataSource.getConnection());
+      }
+      status = mockMvc.perform(post("/auth/login")
+              .contentType(MediaType.APPLICATION_JSON)
+              .content("{ \"email\": \"%s\", \"password\": \"%s\" }"
+                  .formatted(user.getEmail(), GOOD_PASSWORD)))
+          .andReturn().getResponse().getStatus();
+    } finally {
+      for (Connection connection : held) {
+        connection.close();
+      }
+    }
+
+    assertThat(status).isEqualTo(200);
+    assertThat(auditLogRepository.findAll().stream()
+        .filter(a -> "USER_LOGIN".equals(a.getAction()))
+        .filter(a -> user.getId().equals(a.getUserId())))
+        .hasSize(1);
   }
 }

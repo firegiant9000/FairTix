@@ -121,7 +121,10 @@ public class AuthService {
         user.getRole().name());
   }
 
-  public String login(LoginRequest request) {
+  /** The access JWT and the raw refresh token of a successful login. */
+  public record LoginTokens(String accessToken, String refreshToken) {}
+
+  public LoginTokens login(LoginRequest request) {
     String email = request.email();
 
     // Check lockout before anything else
@@ -141,19 +144,49 @@ public class AuthService {
 
     if (user == null || user.isDeleted()
         || !passwordEncoder.matches(request.password(), user.getPassword())) {
-      long failures = loginAttemptService.recordFailure(email);
-      auditFailedLogin(user, failures);
-      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials");
+      throw failedLogin(email, user);
+    }
+
+    // The password was checked against a hash read without a lock. A reset that committed
+    // since then makes the submitted password stale: no session for it.
+    String refreshToken = issueRefreshTokenIfPasswordUnchanged(user);
+    if (refreshToken == null) {
+      throw failedLogin(email, user);
     }
 
     // Successful login — reset attempts
     loginAttemptService.resetAttempts(email);
     auditService.log(user.getId(), "USER_LOGIN", "USER", user.getId(), null);
 
-    return jwtService.generateToken(
+    String accessToken = jwtService.generateToken(
         user.getId(),
         user.getEmail(),
         user.getRole().name());
+    return new LoginTokens(accessToken, refreshToken);
+  }
+
+  /**
+   * Issues the refresh token in one short transaction, only if the account is live and its
+   * password hash is still the one the login verified. A password reset or deletion updates
+   * the user row, then deletes the account's refresh tokens, in one transaction. The share lock
+   * orders this against it: one that updated the row first makes this read wait and then see
+   * the new hash; one that starts later waits for this commit, so its delete also takes the
+   * token issued here. Runs only after a password check passed, so anonymous callers can't
+   * hold connections with it.
+   */
+  private String issueRefreshTokenIfPasswordUnchanged(User user) {
+    return transactionTemplate.execute(status -> {
+      boolean unchanged = userRepository.findLivePasswordHashForShare(user.getId())
+          .filter(hash -> hash.equals(user.getPassword()))
+          .isPresent();
+      return unchanged ? jwtService.generateRefreshToken(user.getId()) : null;
+    });
+  }
+
+  private ResponseStatusException failedLogin(String email, User user) {
+    long failures = loginAttemptService.recordFailure(email);
+    auditFailedLogin(user, failures);
+    return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials");
   }
 
   /**
