@@ -20,9 +20,11 @@ import org.springframework.context.annotation.Configuration;
  * <p>A request from an untrusted address (a client hitting the app directly) keeps
  * its socket address, and its forwarded headers are ignored.
  *
- * <p>This is Java config rather than {@code server.forward-headers-strategy=native},
- * so the test contexts run the same setup (the test {@code application.properties}
- * shadows the main one). Don't set that property as well, or Tomcat gets two valves.
+ * <p>This is Java config rather than
+ * {@code server.request.header.forwarded.strategy=web-server} (before Spring Boot 4.2:
+ * {@code server.forward-headers-strategy=native}, now deprecated), so the test contexts
+ * run the same setup (the test {@code application.properties} shadows the main one).
+ * Don't set either property as well, or Tomcat gets two valves.
  */
 @Configuration
 public class ForwardedHeadersConfig {
