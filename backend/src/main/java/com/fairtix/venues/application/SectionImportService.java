@@ -145,7 +145,12 @@ public class SectionImportService {
             return null;
         }
         try {
-            return Double.parseDouble(value);
+            double parsed = Double.parseDouble(value);
+            if (!Double.isFinite(parsed)) {
+                errors.add(new RowError(row, "invalid " + field + ": " + value));
+                return null;
+            }
+            return parsed;
         } catch (NumberFormatException e) {
             errors.add(new RowError(row, "invalid " + field + ": " + value));
             return null;
