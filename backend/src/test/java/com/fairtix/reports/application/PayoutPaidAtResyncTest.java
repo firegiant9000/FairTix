@@ -26,7 +26,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class PayoutReportServiceTest {
+class PayoutPaidAtResyncTest {
 
   @Mock StripePayoutRecordRepository payouts;
   @Mock ReportQueryRepository queries;
