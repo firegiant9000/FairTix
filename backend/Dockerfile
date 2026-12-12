@@ -25,6 +25,13 @@ WORKDIR /app
 
 # Dedicated non-root user with a fixed numeric id, so orchestrators can enforce
 # runAsNonRoot. The app writes only to /tmp (Tomcat work directories).
+# Take Ubuntu's security updates the base image hasn't been rebuilt with yet
+# (2026-12-12: glibc CVE-2026-136270, fixed in 2.39-0ubuntu8.13). Upgrades only
+# packages already installed; adds none.
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/*
+
 RUN groupadd --gid 10001 fairtix \
  && useradd --uid 10001 --gid fairtix --no-create-home --shell /usr/sbin/nologin fairtix
 

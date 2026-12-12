@@ -32,4 +32,18 @@
     <filePath regex="true">.*jodd-(core|bean)-[0-9][^/]*\.jar</filePath>
     <cve>CVE-2022-29631</cve>
   </suppress>
+
+  <suppress until="2027-01-12Z">
+    <notes><![CDATA[
+      Real finding, no fix to take yet (2026-12-12). swagger-ui 5.36.0, the newest release, bundles
+      DOMPurify 3.4.17 in swagger-ui-bundle.js and swagger-ui-es-bundle.js. DOMPurify is browser
+      code; it only runs when someone opens Swagger UI, and application-prod.properties sets
+      springdoc.swagger-ui.enabled=false, so production never serves that page. Scoped to this one
+      CVE on DOMPurify 3.4.17 only, so a new bundled version is scanned again. Remove it when a
+      swagger-ui release bundles a fixed DOMPurify: bump the org.webjars:swagger-ui pin in pom.xml
+      and springdoc.swagger-ui.version in both application.properties files together.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:javascript/DOMPurify@3\.4\.17$</packageUrl>
+    <cve>CVE-2026-144292</cve>
+  </suppress>
 </suppressions>
