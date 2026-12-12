@@ -124,7 +124,10 @@ public class PayoutReportService {
     String raw = payout.toJson();
 
     payouts.findByStripePayoutId(stripeId).ifPresentOrElse(existing -> {
-      existing.updateFrom(status, arrival, paidAt, failureCode, failureMessage, raw);
+      // A re-sync of an already-paid payout must not move its paid time.
+      Instant effectivePaidAt = "paid".equals(existing.getStatus()) && existing.getPaidAt() != null
+          && "paid".equals(status) ? existing.getPaidAt() : paidAt;
+      existing.updateFrom(status, arrival, effectivePaidAt, failureCode, failureMessage, raw);
     }, () -> {
       payouts.save(new StripePayoutRecord(org.getId(), stripeId, amount, currency, status,
           arrival, paidAt, failureCode, failureMessage, raw));
