@@ -59,8 +59,8 @@ public class TaxReportService {
     boolean alert = pct.compareTo(ALERT_FRACTION) >= 0;
 
     Map<UUID, BigDecimal> overrides = new HashMap<>();
-    // Only include events with non-null override
-    settlements.findAll().forEach(s -> {
+    // Only this organisation's events, and only those with a non-null override
+    settlements.findAllForOrganization(orgId).forEach(s -> {
       if (s.getTaxRatePct() != null) overrides.put(s.getEventId(), s.getTaxRatePct());
     });
 
