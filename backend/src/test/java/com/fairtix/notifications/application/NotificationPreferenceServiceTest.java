@@ -88,7 +88,7 @@ class NotificationPreferenceServiceTest {
   }
 
   @Test
-  void updateWithNullEmailSupportKeepsExistingValue() {
+  void updateWithNullEmailSupportKeepsStoredFalse() {
     NotificationPreference stored = new NotificationPreference(userId);
     stored.setEmailSupport(false);
     when(repository.findById(userId)).thenReturn(Optional.of(stored));
@@ -97,6 +97,20 @@ class NotificationPreferenceServiceTest {
         userId, new NotificationPreferenceRequest(true, true, true, true, null));
 
     assertThat(result.isEmailSupport()).isFalse();
+    verify(repository).save(stored);
+  }
+
+  @Test
+  void updateWithNullEmailSupportKeepsStoredTrue() {
+    NotificationPreference stored = new NotificationPreference(userId);
+    stored.setEmailSupport(true);
+    when(repository.findById(userId)).thenReturn(Optional.of(stored));
+
+    NotificationPreference result = service.updatePreferences(
+        userId, new NotificationPreferenceRequest(true, true, true, true, null));
+
+    assertThat(result.isEmailSupport()).isTrue();
+    verify(repository).save(stored);
   }
 
   @Test
