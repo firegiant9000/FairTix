@@ -2,9 +2,9 @@ package com.fairtix.payments.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fairtix.audit.application.AuditService;
@@ -48,6 +48,7 @@ class PaymentSimulationServiceTest {
     assertThat(result.getTransactionId()).startsWith("sim_").doesNotContain("-");
     verify(paymentRecordRepository).save(result);
     verify(auditService).logInCurrentTransaction(userId, "PAYMENT_PROCESSED", "PAYMENT", result.getId(), null);
+    verifyNoMoreInteractions(auditService);
   }
 
   @Test
@@ -58,6 +59,7 @@ class PaymentSimulationServiceTest {
     assertThat(result.getFailureReason()).isEqualTo("Simulated payment declined");
     verify(auditService).logInCurrentTransaction(
         userId, "PAYMENT_FAILED", "PAYMENT", result.getId(), "outcome=FAILURE");
+    verifyNoMoreInteractions(auditService);
   }
 
   @Test
@@ -68,6 +70,7 @@ class PaymentSimulationServiceTest {
     assertThat(result.getFailureReason()).isEqualTo("Payment cancelled by user");
     verify(auditService).logInCurrentTransaction(
         userId, "PAYMENT_FAILED", "PAYMENT", result.getId(), "outcome=CANCELLED");
+    verifyNoMoreInteractions(auditService);
   }
 
   @Test
@@ -94,7 +97,17 @@ class PaymentSimulationServiceTest {
 
     assertThat(result.getStatus()).isIn(
         PaymentStatus.SUCCESS, PaymentStatus.FAILURE, PaymentStatus.CANCELLED);
-    verify(auditService).logInCurrentTransaction(
-        eq(userId), any(String.class), eq("PAYMENT"), eq(result.getId()), any());
+    if (result.getStatus() == PaymentStatus.SUCCESS) {
+      assertThat(result.getFailureReason()).isNull();
+      verify(auditService).logInCurrentTransaction(
+          userId, "PAYMENT_PROCESSED", "PAYMENT", result.getId(), null);
+    } else {
+      assertThat(result.getFailureReason()).isEqualTo(
+          result.getStatus() == PaymentStatus.FAILURE
+              ? "Simulated payment declined" : "Payment cancelled by user");
+      verify(auditService).logInCurrentTransaction(
+          userId, "PAYMENT_FAILED", "PAYMENT", result.getId(), "outcome=" + result.getStatus());
+    }
+    verifyNoMoreInteractions(auditService);
   }
 }
