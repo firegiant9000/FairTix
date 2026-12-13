@@ -2,10 +2,12 @@ package com.fairtix.holds.api;
 
 import com.fairtix.auth.domain.CustomUserPrincipal;
 import com.fairtix.holds.application.EventHoldService;
+import com.fairtix.holds.application.HoldsOrgGuard;
 import com.fairtix.holds.domain.HoldCategory;
 import com.fairtix.holds.dto.CompTicketResponse;
 import com.fairtix.holds.dto.CreateEventHoldRequest;
 import com.fairtix.holds.dto.EventHoldResponse;
+import com.fairtix.organizations.application.OrgScopeInterceptor;
 import com.fairtix.organizations.application.OrgScoped;
 import com.fairtix.organizations.domain.OrgPermission;
 import io.swagger.v3.oas.annotations.Operation;
@@ -28,9 +30,11 @@ import java.util.UUID;
 public class EventHoldController {
 
   private final EventHoldService service;
+  private final HoldsOrgGuard orgGuard;
 
-  public EventHoldController(EventHoldService service) {
+  public EventHoldController(EventHoldService service, HoldsOrgGuard orgGuard) {
     this.service = service;
+    this.orgGuard = orgGuard;
   }
 
   @Operation(summary = "Create one or more event holds (artist/press/house)")
@@ -38,8 +42,10 @@ public class EventHoldController {
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
   public List<EventHoldResponse> create(
+      @RequestAttribute(OrgScopeInterceptor.ORG_ID_ATTRIBUTE) UUID orgId,
       @AuthenticationPrincipal CustomUserPrincipal principal,
       @Valid @RequestBody CreateEventHoldRequest request) {
+    orgGuard.requireEvent(orgId, request.eventId());
     return service.create(request, principal.getUserId()).stream()
         .map(EventHoldResponse::from).toList();
   }
@@ -47,8 +53,10 @@ public class EventHoldController {
   @Operation(summary = "List active holds for an event, optionally filtered by category")
   @OrgScoped(OrgPermission.HOLDS_MANAGE)
   @GetMapping
-  public List<EventHoldResponse> list(@RequestParam UUID eventId,
+  public List<EventHoldResponse> list(@RequestAttribute(OrgScopeInterceptor.ORG_ID_ATTRIBUTE) UUID orgId,
+                                      @RequestParam UUID eventId,
                                       @RequestParam(required = false) HoldCategory category) {
+    orgGuard.requireEvent(orgId, eventId);
     return service.listActive(eventId, category).stream()
         .map(EventHoldResponse::from).toList();
   }
@@ -56,8 +64,10 @@ public class EventHoldController {
   @Operation(summary = "Release a single hold back to inventory")
   @OrgScoped(OrgPermission.HOLDS_MANAGE)
   @DeleteMapping("/{holdId}")
-  public EventHoldResponse release(@AuthenticationPrincipal CustomUserPrincipal principal,
+  public EventHoldResponse release(@RequestAttribute(OrgScopeInterceptor.ORG_ID_ATTRIBUTE) UUID orgId,
+                                   @AuthenticationPrincipal CustomUserPrincipal principal,
                                    @PathVariable UUID holdId) {
+    orgGuard.requireHold(orgId, holdId);
     return EventHoldResponse.from(service.release(holdId, principal.getUserId()));
   }
 
@@ -65,9 +75,11 @@ public class EventHoldController {
   @OrgScoped(OrgPermission.HOLDS_MANAGE)
   @PostMapping("/bulk-release")
   public BulkReleaseResponse bulkRelease(
+      @RequestAttribute(OrgScopeInterceptor.ORG_ID_ATTRIBUTE) UUID orgId,
       @AuthenticationPrincipal CustomUserPrincipal principal,
       @RequestParam UUID eventId,
       @RequestParam HoldCategory category) {
+    orgGuard.requireEvent(orgId, eventId);
     int released = service.releaseAllInCategory(eventId, category, principal.getUserId());
     return new BulkReleaseResponse(eventId, category, released);
   }
@@ -76,9 +88,11 @@ public class EventHoldController {
   @OrgScoped(OrgPermission.HOLDS_MANAGE)
   @PostMapping("/{holdId}/convert")
   public CompTicketResponse convert(
+      @RequestAttribute(OrgScopeInterceptor.ORG_ID_ATTRIBUTE) UUID orgId,
       @AuthenticationPrincipal CustomUserPrincipal principal,
       @PathVariable UUID holdId,
       @Valid @RequestBody ConvertHoldRequest body) {
+    orgGuard.requireHold(orgId, holdId);
     return CompTicketResponse.from(service.convertToComp(
         holdId, body.recipientName(), body.recipientEmail(),
         body.reason(), body.willCall(), principal.getUserId()));

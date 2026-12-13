@@ -1,8 +1,10 @@
 package com.fairtix.holds.api;
 
 import com.fairtix.auth.domain.CustomUserPrincipal;
+import com.fairtix.holds.application.HoldsOrgGuard;
 import com.fairtix.holds.application.WillCallService;
 import com.fairtix.holds.dto.CompTicketResponse;
+import com.fairtix.organizations.application.OrgScopeInterceptor;
 import com.fairtix.organizations.application.OrgScoped;
 import com.fairtix.organizations.domain.OrgPermission;
 import com.fairtix.tickets.domain.Ticket;
@@ -31,24 +33,30 @@ public class WillCallController {
       DateTimeFormatter.ofPattern("EEE, MMM d yyyy 'at' h:mm a").withZone(ZoneOffset.UTC);
 
   private final WillCallService service;
+  private final HoldsOrgGuard orgGuard;
 
-  public WillCallController(WillCallService service) {
+  public WillCallController(WillCallService service, HoldsOrgGuard orgGuard) {
     this.service = service;
+    this.orgGuard = orgGuard;
   }
 
   @Operation(summary = "List or search will-call attendees for an event")
   @OrgScoped(OrgPermission.ATTENDEES_READ)
   @GetMapping
-  public List<CompTicketResponse> list(@RequestParam UUID eventId,
+  public List<CompTicketResponse> list(@RequestAttribute(OrgScopeInterceptor.ORG_ID_ATTRIBUTE) UUID orgId,
+                                       @RequestParam UUID eventId,
                                        @RequestParam(required = false) String q) {
+    orgGuard.requireEvent(orgId, eventId);
     return service.list(eventId, q).stream().map(CompTicketResponse::from).toList();
   }
 
   @Operation(summary = "Mark a will-call ticket as claimed at the door")
   @OrgScoped(OrgPermission.BOX_OFFICE_SELL)
   @PostMapping("/{ticketId}/claim")
-  public CompTicketResponse claim(@AuthenticationPrincipal CustomUserPrincipal principal,
+  public CompTicketResponse claim(@RequestAttribute(OrgScopeInterceptor.ORG_ID_ATTRIBUTE) UUID orgId,
+                                  @AuthenticationPrincipal CustomUserPrincipal principal,
                                   @PathVariable UUID ticketId) {
+    orgGuard.requireTicket(orgId, ticketId);
     return CompTicketResponse.from(service.markClaimed(ticketId, principal.getUserId()));
   }
 
@@ -72,9 +80,11 @@ public class WillCallController {
   @Operation(summary = "Batch-print HTML for the will-call list (one ticket per page)")
   @OrgScoped(OrgPermission.ATTENDEES_READ)
   @GetMapping(value = "/print", produces = MediaType.TEXT_HTML_VALUE)
-  public ResponseEntity<String> print(@RequestParam UUID eventId,
+  public ResponseEntity<String> print(@RequestAttribute(OrgScopeInterceptor.ORG_ID_ATTRIBUTE) UUID orgId,
+                                      @RequestParam UUID eventId,
                                       @RequestParam(required = false) PrintSort sort,
                                       @RequestParam(required = false) PrintFilter filter) {
+    orgGuard.requireEvent(orgId, eventId);
     PrintSort effectiveSort = sort == null ? PrintSort.lastName : sort;
     PrintFilter effectiveFilter = filter == null ? PrintFilter.unclaimed : filter;
 
