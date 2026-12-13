@@ -132,6 +132,24 @@ class EmailVerificationServiceTest {
   }
 
   @Test
+  void verifyToken_usedAndExpiredToken_reportsAlreadyUsed() {
+    UUID userId = UUID.randomUUID();
+    EmailVerificationToken both = token(userId, "both-token", Instant.now().minusSeconds(900));
+    both.setExpiresAt(Instant.now().minusSeconds(60));
+    both.setUsedAt(Instant.now().minusSeconds(300));
+    when(tokenRepository.findByToken("both-token")).thenReturn(Optional.of(both));
+
+    assertThatThrownBy(() -> service.verifyToken("both-token"))
+        .isInstanceOfSatisfying(ResponseStatusException.class, ex -> {
+          assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+          assertThat(ex.getReason()).isEqualTo("Verification token already used");
+        });
+
+    verifyNoInteractions(userRepository);
+    verify(tokenRepository, never()).save(any());
+  }
+
+  @Test
   void verifyToken_expiredToken_throws400_andChangesNothing() {
     UUID userId = UUID.randomUUID();
     EmailVerificationToken expired = token(userId, "expired-token", Instant.now().minusSeconds(600));
@@ -271,7 +289,26 @@ class EmailVerificationServiceTest {
     verify(notificationGate).sendEmail(
         userId, NotificationCategory.ACCOUNT_VERIFICATION, "person@example.com",
         "Verify your FairTix account", "<p>fake html</p>");
-    verify(transactionManager).commit(any());
+    InOrder order = inOrder(transactionManager, notificationGate);
+    order.verify(transactionManager).commit(any());
+    order.verify(notificationGate).sendEmail(any(), any(), any(), any(), any());
+  }
+
+  @Test
+  void sendVerificationEmail_whenSaveFails_rollsBack_andSendsNothing() {
+    UUID userId = UUID.randomUUID();
+    when(tokenRepository.findByUserIdOrderByCreatedAtAsc(userId)).thenReturn(new ArrayList<>());
+    when(tokenRepository.save(any(EmailVerificationToken.class)))
+        .thenThrow(new IllegalStateException("db down"));
+
+    assertThatThrownBy(() -> service.sendVerificationEmail(user(userId)))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage("db down");
+
+    verify(transactionManager).rollback(any());
+    verify(transactionManager, never()).commit(any());
+    verifyNoInteractions(notificationGate);
+    verifyNoInteractions(emailTemplateService);
   }
 
   // -- resendAllowed --------------------------------------------------------
