@@ -39,7 +39,7 @@ public class EventPageController {
   @GetMapping
   @OrgScoped(OrgPermission.EVENTS_READ)
   public EventPageResponse get(@PathVariable UUID orgId, @PathVariable UUID eventId) {
-    return service.getForOrganizer(eventId);
+    return service.getForOrganizer(orgId, eventId);
   }
 
   @Operation(summary = "Update the customizable page fields for an event")

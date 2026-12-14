@@ -24,6 +24,9 @@ public class OrgScopeInterceptor implements HandlerInterceptor {
 
   private static final Logger log = LoggerFactory.getLogger(OrgScopeInterceptor.class);
   private static final String HEADER = "X-Organization-Id";
+  /** Request attribute holding the organization the permission check passed for. */
+  public static final String ORG_ID_ATTRIBUTE =
+      "com.fairtix.organizations.application.OrgScopeInterceptor.orgId";
 
   private final OrganizationService orgService;
   private final AuditService auditService;
@@ -42,7 +45,10 @@ public class OrgScopeInterceptor implements HandlerInterceptor {
 
     if (scoped == null) return true;
 
-    UUID orgId = resolveOrgId(request);
+    UUID headerOrgId = parseUuid(request.getHeader(HEADER));
+    UUID pathOrgId = pathOrgId(request);
+    // The handler acts on the path's orgId, so the path wins and is the org checked.
+    UUID orgId = pathOrgId != null ? pathOrgId : headerOrgId;
     UUID userId = currentUserId();
 
     if (orgId == null) {
@@ -55,12 +61,20 @@ public class OrgScopeInterceptor implements HandlerInterceptor {
       // Spring Security will surface this as 401. Skip the audit row.
       throw new AccessDeniedException("Authentication required");
     }
+    if (headerOrgId != null && pathOrgId != null && !headerOrgId.equals(pathOrgId)) {
+      // A header naming one org must never authorise a request on another org's path.
+      auditDenial(userId, pathOrgId, scoped.value(), request, "org-context-mismatch");
+      throw new AccessDeniedException("X-Organization-Id does not match the organization in the path");
+    }
     try {
       orgService.requirePermission(userId, orgId, scoped.value());
     } catch (AccessDeniedException denied) {
       auditDenial(userId, orgId, scoped.value(), request, "permission-denied");
       throw denied;
     }
+    // Handlers without an orgId path variable read the checked org from here and must
+    // confirm that the resources they touch belong to it.
+    request.setAttribute(ORG_ID_ATTRIBUTE, orgId);
     return true;
   }
 
@@ -79,19 +93,21 @@ public class OrgScopeInterceptor implements HandlerInterceptor {
     }
   }
 
-  private UUID resolveOrgId(HttpServletRequest request) {
-    String header = request.getHeader(HEADER);
-    if (header != null && !header.isBlank()) {
-      try { return UUID.fromString(header.trim()); } catch (IllegalArgumentException ignored) {}
-    }
+  private static UUID pathOrgId(HttpServletRequest request) {
     Object pathVars = request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
-    if (pathVars instanceof Map<?, ?> map) {
-      Object orgId = map.get("orgId");
-      if (orgId instanceof String s) {
-        try { return UUID.fromString(s); } catch (IllegalArgumentException ignored) {}
-      }
+    if (pathVars instanceof Map<?, ?> map && map.get("orgId") instanceof String s) {
+      return parseUuid(s);
     }
     return null;
+  }
+
+  private static UUID parseUuid(String value) {
+    if (value == null || value.isBlank()) return null;
+    try {
+      return UUID.fromString(value.trim());
+    } catch (IllegalArgumentException ignored) {
+      return null;
+    }
   }
 
   private UUID currentUserId() {

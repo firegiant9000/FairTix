@@ -42,9 +42,12 @@ public class EventPageService {
     this.auditService = auditService;
   }
 
-  public EventPageResponse getForOrganizer(UUID eventId) {
+  public EventPageResponse getForOrganizer(UUID orgId, UUID eventId) {
     Event event = events.findById(eventId)
         .orElseThrow(() -> new ResourceNotFoundException("Event not found: " + eventId));
+    if (event.getOrganizationId() == null || !event.getOrganizationId().equals(orgId)) {
+      throw new ResourceNotFoundException("Event not found in this organization");
+    }
     return toResponse(event);
   }
 
