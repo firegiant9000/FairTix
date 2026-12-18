@@ -259,6 +259,27 @@ class PasswordResetServiceTest {
         assertNoResetSideEffects();
     }
 
+    @Test
+    void resetPassword_deletedAccountIs400AndChangesNothing() {
+        User deleted = user("deleted@example.com");
+        deleted.setDeletedAt(Instant.now().minusSeconds(60));
+        PasswordResetToken valid = token(deleted.getId(), Instant.now().plus(Duration.ofMinutes(30)), null);
+        when(tokenRepository.findAndLockByToken(TOKEN)).thenReturn(Optional.of(valid));
+        when(userRepository.findAndLockById(deleted.getId())).thenReturn(Optional.of(deleted));
+
+        assertThatThrownBy(() -> service.resetPassword(TOKEN, STRONG_PASSWORD))
+                .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
+                    assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(e.getReason()).isEqualTo("Invalid or expired reset token");
+                });
+
+        assertThat(deleted.getPassword()).isEqualTo("old-hash");
+        verify(userRepository, never()).save(any());
+        verifyNoInteractions(passwordEncoder, refreshTokenRepository, auditService, loginAttemptService);
+        verify(tokenRepository, never()).save(any());
+        assertThat(valid.getUsedAt()).isNull();
+    }
+
     // ---- resetPassword: strength rules ----
 
     private void assertWeak(String password, String message) {
@@ -308,7 +329,7 @@ class PasswordResetServiceTest {
         User known = user("stored@example.com");
         PasswordResetToken valid = token(known.getId(), Instant.now().plus(Duration.ofMinutes(30)), null);
         when(tokenRepository.findAndLockByToken(TOKEN)).thenReturn(Optional.of(valid));
-        when(userRepository.findById(known.getId())).thenReturn(Optional.of(known));
+        when(userRepository.findAndLockById(known.getId())).thenReturn(Optional.of(known));
         when(passwordEncoder.encode("Abcdef1!")).thenReturn("new-hash");
 
         service.resetPassword(TOKEN, "Abcdef1!");
@@ -323,7 +344,7 @@ class PasswordResetServiceTest {
         User known = user("stored@example.com");
         PasswordResetToken valid = token(known.getId(), Instant.now().plus(Duration.ofMinutes(30)), null);
         when(tokenRepository.findAndLockByToken(TOKEN)).thenReturn(Optional.of(valid));
-        when(userRepository.findById(known.getId())).thenReturn(Optional.of(known));
+        when(userRepository.findAndLockById(known.getId())).thenReturn(Optional.of(known));
         when(passwordEncoder.encode(STRONG_PASSWORD)).thenReturn("new-hash");
 
         Instant before = Instant.now();
@@ -348,7 +369,7 @@ class PasswordResetServiceTest {
         User known = user("stored@example.com");
         PasswordResetToken valid = token(known.getId(), Instant.now().plus(Duration.ofMinutes(30)), null);
         when(tokenRepository.findAndLockByToken(TOKEN)).thenReturn(Optional.of(valid));
-        when(userRepository.findById(known.getId())).thenReturn(Optional.of(known));
+        when(userRepository.findAndLockById(known.getId())).thenReturn(Optional.of(known));
         when(passwordEncoder.encode(STRONG_PASSWORD)).thenReturn("new-hash");
 
         service.resetPassword(TOKEN, STRONG_PASSWORD);

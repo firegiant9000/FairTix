@@ -149,8 +149,14 @@ public class PasswordResetService {
 
         validatePasswordStrength(newPassword);
 
-        User user = userRepository.findById(token.getUserId())
+        // Locked: the save below rewrites every column, so an unlocked read would write a
+        // deletion that committed meanwhile back out (original email, deleted_at NULL).
+        User user = userRepository.findAndLockById(token.getUserId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+        if (user.isDeleted()) {
+            // Same answer as an unknown token: don't reveal that the account was deleted.
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid or expired reset token");
+        }
 
         user.setPassword(passwordEncoder.encode(newPassword));
         userRepository.save(user);

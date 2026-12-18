@@ -36,6 +36,16 @@ public interface UserRepository extends JpaRepository<User, UUID> {
   Optional<User> findAndShareLockById(@Param("id") UUID id);
 
   /**
+   * Row-locks the user for the rest of the transaction: waits for a deletion that has
+   * updated the row and then reads it as committed. Used by the password reset, which
+   * rewrites the whole row ({@code User} has no {@code @Version}). Lock order: the reset
+   * token row first, then this one; a deletion takes them in the same order.
+   */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("SELECT u FROM User u WHERE u.id = :id")
+  Optional<User> findAndLockById(@Param("id") UUID id);
+
+  /**
    * The stored password hash of a live (not deleted) account, read FOR SHARE: waits for a
    * password reset or deletion that has updated the row, and holds one off until the caller
    * commits. Native and scalar so it reads the row, not an entity already in the persistence
