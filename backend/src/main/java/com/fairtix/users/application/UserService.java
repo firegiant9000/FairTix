@@ -1,6 +1,7 @@
 package com.fairtix.users.application;
 
 import com.fairtix.audit.application.AuditService;
+import com.fairtix.auth.infrastructure.PasswordResetTokenRepository;
 import com.fairtix.auth.infrastructure.RefreshTokenRepository;
 import com.fairtix.inventory.domain.HoldStatus;
 import com.fairtix.inventory.domain.SeatStatus;
@@ -26,17 +27,20 @@ public class UserService {
   private final SeatRepository seatRepository;
   private final AuditService auditService;
   private final RefreshTokenRepository refreshTokenRepository;
+  private final PasswordResetTokenRepository passwordResetTokenRepository;
 
   public UserService(UserRepository userRepository,
       SeatHoldRepository seatHoldRepository,
       SeatRepository seatRepository,
       AuditService auditService,
-      RefreshTokenRepository refreshTokenRepository) {
+      RefreshTokenRepository refreshTokenRepository,
+      PasswordResetTokenRepository passwordResetTokenRepository) {
     this.userRepository = userRepository;
     this.seatHoldRepository = seatHoldRepository;
     this.seatRepository = seatRepository;
     this.auditService = auditService;
     this.refreshTokenRepository = refreshTokenRepository;
+    this.passwordResetTokenRepository = passwordResetTokenRepository;
   }
 
   /**
@@ -106,6 +110,10 @@ public class UserService {
   }
 
   private void anonymizeUser(User user) {
+    // A reset token issued before the deletion must not set a password on the deleted
+    // account. First, before the user row is written: a reset locks its token row and then
+    // the user row, so taking them in the other order here could deadlock with one.
+    passwordResetTokenRepository.deleteByUserId(user.getId());
     user.setEmail("deleted_" + user.getId() + "@fairtix.local");
     user.setPassword("DELETED");
     user.setDeletedAt(Instant.now());

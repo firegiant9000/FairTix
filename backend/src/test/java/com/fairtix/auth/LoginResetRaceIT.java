@@ -33,7 +33,7 @@ import org.springframework.web.context.WebApplicationContext;
 /**
  * A login whose password check passed must not leave a session behind a password reset that
  * races it. Login issues its refresh token under a share lock on the user row, after checking
- * the password hash it verified is still the stored one; a reset updates that row before it
+ * the password hash it verified is still the stored one; a reset locks that row before it
  * deletes the account's refresh tokens. Each test is red without the share lock.
  */
 class LoginResetRaceIT extends PostgresIT {
@@ -111,7 +111,8 @@ class LoginResetRaceIT extends PostgresIT {
           .as("login is held at its token INSERT").isTrue();
 
       Future<?> reset = pool.submit(() -> passwordResetService.resetPassword(resetToken, "N3w-Passw0rd!"));
-      assertThat(awaitLockWaiter("update users"))
+      // The reset row-locks the user when it reads it (#388), so it waits at that SELECT.
+      assertThat(awaitLockWaiter("from users"))
           .as("reset waits on the login's share lock").isTrue();
 
       blocker.rollback();

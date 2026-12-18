@@ -32,7 +32,7 @@ import org.springframework.web.context.WebApplicationContext;
 
 /**
  * A refresh in flight while the account's password is reset must not leave a session behind.
- * {@code /auth/refresh} share-locks the user row; a reset updates that row before it deletes
+ * {@code /auth/refresh} share-locks the user row; a reset locks that row before it deletes
  * the account's refresh tokens. Each test is red without the share lock.
  */
 class SessionRevocationRaceIT extends PostgresIT {
@@ -114,7 +114,8 @@ class SessionRevocationRaceIT extends PostgresIT {
           .as("refresh is held at its rotation UPDATE").isTrue();
 
       Future<?> reset = pool.submit(() -> passwordResetService.resetPassword(resetToken, "N3w-Passw0rd!"));
-      assertThat(awaitLockWaiter("update users"))
+      // The reset row-locks the user when it reads it (#388), so it waits at that SELECT.
+      assertThat(awaitLockWaiter("from users"))
           .as("reset waits on the refresh's share lock").isTrue();
 
       blocker.rollback();
