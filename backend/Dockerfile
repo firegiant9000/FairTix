@@ -1,7 +1,7 @@
 # -------- Build Stage --------
 # Keep the Maven version in step with the wrapper (.mvn/wrapper/maven-wrapper.properties)
 # and the JDK on 21 (the project's Java level).
-FROM maven:3.10.2-eclipse-temurin-21 AS build
+FROM maven:3.10.2-eclipse-temurin-27 AS build
 WORKDIR /app
 
 # Copy only the pom first (dependency layer)

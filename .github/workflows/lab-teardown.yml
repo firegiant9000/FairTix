@@ -59,7 +59,7 @@ jobs:
       # Trust (FT-3): sub = repo:firegiant9000/FairTix:environment:lab-teardown AND
       # job_workflow_ref = firegiant9000/FairTix/.github/workflows/lab-teardown.yml@refs/heads/main
       - name: Assume the lab-teardown role (OIDC)
-        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ secrets.LAB_TEARDOWN_ROLE_ARN }}
           aws-region: us-east-1

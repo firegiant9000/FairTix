@@ -90,7 +90,7 @@
     ]
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.66.1",
     "http-proxy-middleware": "^2.0.12"
   }
 }
