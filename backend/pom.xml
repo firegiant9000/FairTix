@@ -5,7 +5,7 @@
   <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>4.2.0</version>
+    <version>4.2.1</version>
     <relativePath/> <!-- lookup parent from repository -->
   </parent>
   <groupId>com.fairtix</groupId>
@@ -164,12 +164,12 @@
     <dependency>
       <groupId>net.javacrumbs.shedlock</groupId>
       <artifactId>shedlock-spring</artifactId>
-      <version>7.12.0</version>
+      <version>7.13.0</version>
     </dependency>
     <dependency>
       <groupId>net.javacrumbs.shedlock</groupId>
       <artifactId>shedlock-provider-jdbc-template</artifactId>
-      <version>7.12.0</version>
+      <version>7.13.0</version>
     </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
@@ -184,7 +184,7 @@
       <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
       <!-- Keep springdoc on the release built on our Boot minor: 3.2.1 is built on Boot 4.2.0
            (3.2.0 was built on 4.1.2; 2.x fails context startup on Boot 4.x). -->
-      <version>3.2.1</version>
+      <version>3.3.1</version>
     </dependency>
     <!-- Overrides the swagger-ui that springdoc 3.2.1 brings in (5.35.1). springdoc 3 serves
          the webjar by version, so springdoc.swagger-ui.version in both application.properties
@@ -208,7 +208,7 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
-        <version>3.6.1</version>
+        <version>3.7.0</version>
         <configuration>
           <useModulePath>false</useModulePath>
           <includes>
